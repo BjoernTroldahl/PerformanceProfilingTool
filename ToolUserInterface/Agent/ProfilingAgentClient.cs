@@ -151,6 +151,9 @@ public sealed class ProfilingAgentClient : IDisposable
         if (body is not null)
         {
             request.Content = JsonContent.Create(body, body.GetType(), options: JsonOptions);
+            // Ensure Content-Length header is set before sending the request.
+            // This is required by some servers (including the Unreal HTTPServer).
+            await request.Content.LoadIntoBufferAsync().ConfigureAwait(false);
         }
 
         HttpResponseMessage response;
