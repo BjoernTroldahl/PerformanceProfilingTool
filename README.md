@@ -6,7 +6,7 @@ Performance and testing is of the utmost importance - this tool must be very wel
 
 ## Tech Stack
 - C# and Avalonia for the stand-alone, front-end, app - UI to control profiling parameters
-- C++ for the back-end, Unreal Engine-integrated, plugin
+- C++ for the back-end, Unreal Engine 5.6-integrated, plugin
 - Must have support for integration with an established enterprise CI/CD pipeline w. automated performance testing - specifically, it must work with Jenkins and Unreal-native BuildGraph .xml files, Gauntlet C# scripts, Gauntlet C++ Test Controllers and Commandline Tools.
 
 ## Basic Architecture & Requirements
@@ -23,5 +23,24 @@ The overall UI of the front-end tool should be nuances of darker grey with white
 
 4) Support for automated performance testing as part of a build pipeline - so that it can integrate with Jenkins, to make builds and server + client build targets for a dedicated server setup.
 
+## Front-End Prototype
+
+The Avalonia front-end currently provides a JSON-driven Unreal Insights channel browser. It supports grouped channels, search, selected-channel trace argument preview, startup-only gating, and preview start/stop controls. The start/stop controls are UI-only until the Unreal plugin is implemented.
+
+The starter catalog is at `PerformanceProfilingTool/Assets/insights-channels.json`. Edit its categories and channel metadata, then use **RELOAD JSON CATALOG** in the app. Each channel has an `id`, `name`, and `description`; optional `requiresLaunch` and `alreadyEnabled` flags control availability and initial state. The starter entries follow the [Unreal Engine Trace channel documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/trace-in-unreal-engine-5).
+
+Run the app from source with:
+
+```powershell
+dotnet run --project PerformanceProfilingTool\PerformanceProfilingTool.csproj
+```
+
+Publish a self-contained Windows x64 executable with:
+
+```powershell
+dotnet publish PerformanceProfilingTool\PerformanceProfilingTool.csproj -c Release -p:PublishProfile=StandaloneWinX64
+```
+
+The publish output contains `PerformanceProfilingTool.exe` and the editable JSON catalog alongside it; the .NET runtime does not need to be installed separately.
 
 

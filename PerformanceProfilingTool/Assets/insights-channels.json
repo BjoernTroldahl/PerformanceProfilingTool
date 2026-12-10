@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "categories": [
+    {
+      "name": "Engine Core",
+      "channels": [
+        {
+          "id": "Cpu",
+          "name": "CPU",
+          "description": "Named CPU timers and scoped CPU events.",
+          "alreadyEnabled": true
+        },
+        {
+          "id": "Frame",
+          "name": "Frame",
+          "description": "Game and rendering frame events.",
+          "alreadyEnabled": true
+        },
+        {
+          "id": "Bookmark",
+          "name": "Bookmark",
+          "description": "Low-frequency markers for important transitions.",
+          "alreadyEnabled": true
+        },
+        {
+          "id": "Region",
+          "name": "Region",
+          "description": "Named regions used to mark sections of work.",
+          "alreadyEnabled": true
+        },
+        {
+          "id": "Screenshot",
+          "name": "Screenshot",
+          "description": "Captures screenshots triggered by Trace.",
+          "alreadyEnabled": true
+        },
+        {
+          "id": "Log",
+          "name": "Log",
+          "description": "Log messages emitted by the application.",
+          "alreadyEnabled": true
+        },
+        {
+          "id": "Counters",
+          "name": "Counters",
+          "description": "Generic floating-point and integer counters."
+        },
+        {
+          "id": "Stats",
+          "name": "Stats",
+          "description": "Counters based on the Unreal Stats system."
+        }
+      ]
+    },
+    {
+      "name": "Rendering",
+      "channels": [
+        {
+          "id": "Gpu",
+          "name": "GPU",
+          "description": "GPU profiler timers.",
+          "alreadyEnabled": true
+        },
+        {
+          "id": "RenderCommands",
+          "name": "Render Commands",
+          "description": "Timers for commands executed on the rendering thread."
+        },
+        {
+          "id": "RHICommands",
+          "name": "RHI Commands",
+          "description": "CPU or GPU timers for RHI commands."
+        },
+        {
+          "id": "RDG",
+          "name": "RDG",
+          "description": "Render Dependency Graph Insights events."
+        }
+      ]
+    },
+    {
+      "name": "Loading and File I/O",
+      "channels": [
+        {
+          "id": "AssetLoadTime",
+          "name": "Asset Load Time",
+          "description": "CPU timers for UObject serialization."
+        },
+        {
+          "id": "AssetMetadata",
+          "name": "Asset Metadata",
+          "description": "Asset names and classes for memory allocations; requires Metadata."
+        },
+        {
+          "id": "File",
+          "name": "File I/O",
+          "description": "File open, read, write, and close events."
+        },
+        {
+          "id": "LoadTime",
+          "name": "Load Time",
+          "description": "Runtime asset loading from pak or IoStore."
+        },
+        {
+          "id": "SaveTime",
+          "name": "Save Time",
+          "description": "Named CPU timers specific to package saving."
+        },
+        {
+          "id": "Cook",
+          "name": "Cook",
+          "description": "CPU timers for cooking; requires CPU."
+        }
+      ]
+    },
+    {
+      "name": "Memory and Modules",
+      "channels": [
+        {
+          "id": "MemAlloc",
+          "name": "Memory Allocations",
+          "description": "Memory allocation events. Enable from the command line before launch.",
+          "requiresLaunch": true
+        },
+        {
+          "id": "MemTag",
+          "name": "Memory Tags",
+          "description": "Memory statistics by tag. Requires the LLM subsystem; enable before launch.",
+          "requiresLaunch": true
+        },
+        {
+          "id": "Metadata",
+          "name": "Metadata",
+          "description": "Generic metadata scopes."
+        },
+        {
+          "id": "Module",
+          "name": "Module",
+          "description": "Module loading information. Enable from the command line before launch.",
+          "requiresLaunch": true
+        },
+        {
+          "id": "Callstack",
+          "name": "Callstack",
+          "description": "Callstack descriptions for memory allocation events."
+        }
+      ]
+    },
+    {
+      "name": "Runtime and System",
+      "channels": [
+        {
+          "id": "ContextSwitch",
+          "name": "Context Switch",
+          "description": "Operating system thread context switch events."
+        },
+        {
+          "id": "StackSampling",
+          "name": "Stack Sampling",
+          "description": "ETW-based stack sampling events."
+        },
+        {
+          "id": "Task",
+          "name": "Task Graph",
+          "description": "Task Graph events."
+        },
+        {
+          "id": "Messaging",
+          "name": "Messaging",
+          "description": "UDP Messaging plugin events."
+        }
+      ]
+    },
+    {
+      "name": "Plugins and Gameplay",
+      "channels": [
+        {
+          "id": "Animation",
+          "name": "Animation",
+          "description": "Animation Insights plugin events."
+        },
+        {
+          "id": "Audio",
+          "name": "Audio",
+          "description": "Audio Insights plugin events."
+        },
+        {
+          "id": "AudioMixer",
+          "name": "Audio Mixer",
+          "description": "Audio Mixer Insights plugin events."
+        },
+        {
+          "id": "Net",
+          "name": "Networking",
+          "description": "Networking trace events."
+        },
+        {
+          "id": "Niagara",
+          "name": "Niagara",
+          "description": "Niagara plugin events."
+        },
+        {
+          "id": "Object",
+          "name": "Object",
+          "description": "Gameplay Insights and Rewind Debugger object and world events."
+        },
+        {
+          "id": "Physics",
+          "name": "Physics",
+          "description": "Chaos Visual Debugger events."
+        },
+        {
+          "id": "Slate",
+          "name": "Slate",
+          "description": "Slate Insights plugin events."
+        },
+        {
+          "id": "VisualLogger",
+          "name": "Visual Logger",
+          "description": "Visual Logger recording events."
+        }
+      ]
+    }
+  ]
+}

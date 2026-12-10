@@ -2,8 +2,308 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        xmlns:vm="using:PerformanceProfilingTool.ViewModels"
         x:Class="PerformanceProfilingTool.MainWindow"
-        Title="PerformanceProfilingTool">
-    Welcome to Avalonia!
+        x:DataType="vm:MainWindowViewModel"
+        x:CompileBindings="True"
+        mc:Ignorable="d"
+        PointerMoved="Window_PointerMoved"
+        PointerExited="Window_PointerExited"
+        d:DesignWidth="1360"
+        d:DesignHeight="860"
+        Title="Performance Profiling Tool"
+        Width="1360"
+        Height="860"
+        MinWidth="1040"
+        MinHeight="700"
+        Background="#232323">
+    <Window.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="Foreground" Value="#E2E2E2" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="#9B9B9B" />
+        </Style>
+        <Style Selector="TextBlock.section-title">
+            <Setter Property="Foreground" Value="#F1F1F1" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#3A3A3A" />
+            <Setter Property="Foreground" Value="#F0F0F0" />
+            <Setter Property="BorderBrush" Value="#555555" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+        <Style Selector="Button:pointerover">
+            <Setter Property="Background" Value="#484848" />
+            <Setter Property="BorderBrush" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+        <Style Selector="Button:disabled">
+            <Setter Property="Foreground" Value="#777777" />
+        </Style>
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="#C97825" />
+            <Setter Property="BorderBrush" Value="#D98A35" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="Button.primary:pointerover">
+            <Setter Property="Background" Value="#E18A32" />
+            <Setter Property="BorderBrush" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card">
+            <Setter Property="Background" Value="#454545" />
+            <Setter Property="Foreground" Value="#F1F1F1" />
+            <Setter Property="BorderBrush" Value="#4B4B4B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,10,10" />
+            <Setter Property="MinWidth" Value="230" />
+            <Setter Property="Width" Value="250" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked">
+            <Setter Property="Background" Value="#263D55" />
+            <Setter Property="BorderBrush" Value="#4C9FE0" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled">
+            <Setter Property="Background" Value="#292929" />
+            <Setter Property="BorderBrush" Value="#3B3B3B" />
+            <Setter Property="Foreground" Value="#858585" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:pointerover">
+            <Setter Property="Background" Value="#767676" />
+            <Setter Property="BorderBrush" Value="#4B4B4B" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked:pointerover">
+            <Setter Property="Background" Value="#263D55" />
+            <Setter Property="BorderBrush" Value="#4C9FE0" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled:pointerover">
+            <Setter Property="Background" Value="#292929" />
+            <Setter Property="BorderBrush" Value="#3B3B3B" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card.hovered">
+            <Setter Property="Background" Value="#767676" />
+            <Setter Property="BorderBrush" Value="#4B4B4B" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked.hovered">
+            <Setter Property="Background" Value="#31516F" />
+            <Setter Property="BorderBrush" Value="#4C9FE0" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled.hovered">
+            <Setter Property="Background" Value="#292929" />
+            <Setter Property="BorderBrush" Value="#3B3B3B" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Transitions">
+                <Transitions />
+            </Setter>
+        </Style>
+        <Style Selector="ToggleButton.channel-card:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#767676" />
+            <Setter Property="BorderBrush" Value="#4B4B4B" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#31516F" />
+            <Setter Property="BorderBrush" Value="#4C9FE0" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#292929" />
+            <Setter Property="BorderBrush" Value="#3B3B3B" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card.hovered /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#767676" />
+            <Setter Property="BorderBrush" Value="#4B4B4B" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked.hovered /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#31516F" />
+            <Setter Property="BorderBrush" Value="#4C9FE0" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled.hovered /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#292929" />
+            <Setter Property="BorderBrush" Value="#3B3B3B" />
+        </Style>
+        <Style Selector="TextBlock.channel-title">
+            <Setter Property="Foreground" Value="#F1F1F1" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.channel-status">
+            <Setter Property="Foreground" Value="#E3B66F" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card TextBlock.muted">
+            <Setter Property="Foreground" Value="#B8B8B8" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked TextBlock.channel-title">
+            <Setter Property="Foreground" Value="#F1F1F1" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked TextBlock.channel-status">
+            <Setter Property="Foreground" Value="#E3B66F" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:checked TextBlock.muted">
+            <Setter Property="Foreground" Value="#B8C3CE" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled TextBlock.channel-title">
+            <Setter Property="Foreground" Value="#858585" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled TextBlock.channel-status">
+            <Setter Property="Foreground" Value="#858585" />
+        </Style>
+        <Style Selector="ToggleButton.channel-card:disabled TextBlock.muted">
+            <Setter Property="Foreground" Value="#707070" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#1C1C1C" />
+            <Setter Property="Foreground" Value="#E7E7E7" />
+            <Setter Property="BorderBrush" Value="#4B4B4B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,7" />
+        </Style>
+        <Style Selector="CheckBox">
+            <Setter Property="Foreground" Value="#D6D6D6" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="52,*">
+        <Border Grid.Row="0" Background="#1B1B1B" BorderBrush="#111111" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="40,*,Auto" Margin="16,0">
+                <Border Width="28" Height="28" Background="#C97825" CornerRadius="2" VerticalAlignment="Center">
+                    <TextBlock Text="P" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="PERFORMANCE PROFILING TOOL" FontSize="13" FontWeight="Bold"
+                               Foreground="#F2F2F2" VerticalAlignment="Center" />
+                    <TextBlock Text=" / " Classes="muted" VerticalAlignment="Center" />
+                    <TextBlock Text="UNREAL INSIGHTS" Classes="muted" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border Grid.Column="2" Background="#343434" BorderBrush="#555555" BorderThickness="1"
+                        CornerRadius="2" Padding="9,4" VerticalAlignment="Center">
+                    <TextBlock Text="FRONT-END PREVIEW" FontSize="10" FontWeight="Bold"
+                               Foreground="#D99A4E" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="250,*">
+            <Border Grid.Column="0" Background="#292929" BorderBrush="#171717" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="18,22">
+                    <StackPanel Spacing="7">
+                        <TextBlock Text="SESSION" Classes="muted" FontSize="11" FontWeight="Bold" />
+                        <TextBlock Text="TRACE CONFIGURATION" Classes="section-title" />
+                        <TextBlock Text="Configure channels before connecting an Unreal target."
+                                   Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Margin="0,28,0,0" Spacing="9">
+                        <TextBlock Text="TARGET STATE" Classes="muted" FontSize="11" FontWeight="Bold" />
+                        <CheckBox Content="TARGET HAS LAUNCHED" IsChecked="{Binding IsTargetRunning, Mode=TwoWay}" />
+                        <TextBlock Text="Startup-only channels become unavailable after launch."
+                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="3" Spacing="10">
+                        <Border Height="1" Background="#444444" />
+                        <TextBlock Text="CATALOG" Classes="muted" FontSize="11" FontWeight="Bold" />
+                        <TextBlock Text="{Binding CatalogStatusMessage}" FontSize="11" TextWrapping="Wrap" />
+                        <Button Content="RELOAD JSON CATALOG" Command="{Binding ReloadCatalogCommand}" />
+                        <TextBlock Text="Edit Assets/insights-channels.json to customize groups and channel metadata."
+                                   Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="24,20,24,0">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="TRACE CHANNELS" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
+                        <TextBlock Text="Select the Unreal Insights data to include in a trace."
+                                   Classes="muted" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Background="#343434" BorderBrush="#505050" BorderThickness="1"
+                            CornerRadius="2" Padding="10,6" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedCountText}" FontSize="11" FontWeight="Bold"
+                                   Foreground="#D99A4E" />
+                    </Border>
+
+                    <TextBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,10"
+                             Text="{Binding SearchText, Mode=TwoWay}"
+                             PlaceholderText="Filter channels by name or description..." />
+                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding TargetStateMessage}"
+                               Classes="muted" FontSize="11" />
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" Margin="0,15,0,15" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Groups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChannelGroupViewModel">
+                                <StackPanel IsVisible="{Binding IsVisible}" Margin="0,0,0,20" Spacing="9">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding Name}" Classes="section-title" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ChannelCountText}"
+                                                   Classes="muted" FontSize="10" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Border Height="1" Background="#414141" />
+                                    <ItemsControl ItemsSource="{Binding Channels}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ProfilingChannelViewModel">
+                                                <ToggleButton Classes="channel-card"
+                                                              IsVisible="{Binding IsVisible}"
+                                                              IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                              IsEnabled="{Binding CanToggle}"
+                                                              PointerEntered="ChannelCard_PointerEntered">
+                                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                                                          Width="224">
+                                                        <TextBlock Text="{Binding Name}" Classes="channel-title"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding StatusLabel}"
+                                                                   Classes="channel-status" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
+                                                                   Text="{Binding Description}" Classes="muted"
+                                                                   FontSize="11" TextWrapping="Wrap"
+                                                                   Margin="0,5,0,0" />
+                                                    </Grid>
+                                                </ToggleButton>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <Border Grid.Row="2" Background="#202020" BorderBrush="#171717"
+                        BorderThickness="0,1,0,0" Padding="0,14,0,18">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="TRACE ARGUMENT PREVIEW" Classes="muted"
+                                       FontSize="10" FontWeight="Bold" />
+                            <TextBox Text="{Binding TraceArgument}" IsReadOnly="True" />
+                            <TextBlock Text="{Binding SessionStatusMessage}" Classes="muted"
+                                       FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                    VerticalAlignment="Center">
+                            <Button Content="START PROFILING" Classes="primary"
+                                    Command="{Binding StartProfilingCommand}" MinWidth="150" />
+                            <Button Content="STOP" Command="{Binding StopProfilingCommand}" MinWidth="75" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
 </Window>
