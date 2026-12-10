@@ -4,6 +4,9 @@
 #if PROFILING_AGENT_ENABLED
 
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ProfilingDebugging/MiscTrace.h"
 #include "ProfilingDebugging/TraceAuxiliary.h"
@@ -18,6 +21,12 @@ namespace ProfilingAgent::Trace
 		constexpr int32 MaxHostLength = 253;
 		constexpr int32 MaxFileNameLength = 100;
 		constexpr int32 MaxBookmarkLength = 256;
+		constexpr int32 DefaultNetTraceVerbosity = 1;
+		const TCHAR* const NetChannelName = TEXT("Net");
+		const TCHAR* const NetTraceVerbosityCommand = TEXT("NetTrace.SetTraceVerbosity");
+
+		/** Verbosity set at runtime by the agent; INDEX_NONE until then. Game thread only. */
+		int32 RuntimeNetTraceVerbosity = INDEX_NONE;
 
 		bool IsChannelNameChar(const TCHAR Character)
 		{
@@ -183,6 +192,7 @@ namespace ProfilingAgent::Trace
 		}
 
 		UE_LOG(LogProfilingAgent, Display, TEXT("Trace started to host '%s' with channels '%s'."), *Host, *Channels);
+		EnsureNetTraceVerbosityForNetChannel();
 		return true;
 	}
 
@@ -221,6 +231,7 @@ namespace ProfilingAgent::Trace
 		}
 
 		UE_LOG(LogProfilingAgent, Display, TEXT("Trace started to file '%s' with channels '%s'."), *OutFilePath, *Channels);
+		EnsureNetTraceVerbosityForNetChannel();
 		return true;
 	}
 
@@ -296,6 +307,7 @@ namespace ProfilingAgent::Trace
 		{
 			UE::Trace::ToggleChannel(*FindChannel(Channels, Name)->Name, false);
 		}
+		EnsureNetTraceVerbosityForNetChannel();
 		return true;
 	}
 
@@ -306,6 +318,51 @@ namespace ProfilingAgent::Trace
 		{
 			TRACE_BOOKMARK(TEXT("%s"), *Trimmed);
 		}
+	}
+
+	int32 GetNetTraceVerbosity()
+	{
+		if (RuntimeNetTraceVerbosity != INDEX_NONE)
+		{
+			return RuntimeNetTraceVerbosity;
+		}
+
+		int32 LaunchVerbosity = 0;
+		FParse::Value(FCommandLine::Get(), TEXT("NetTrace="), LaunchVerbosity);
+		return FMath::Max(LaunchVerbosity, 0);
+	}
+
+	void EnsureNetTraceVerbosityForNetChannel()
+	{
+		if (GetNetTraceVerbosity() > 0)
+		{
+			return;
+		}
+
+		TArray<FChannelState> Channels;
+		GetChannels(Channels);
+		const FChannelState* Net = FindChannel(Channels, NetChannelName);
+		if (Net == nullptr || !Net->bEnabled)
+		{
+			return;
+		}
+
+		IConsoleObject* Object = IConsoleManager::Get().FindConsoleObject(NetTraceVerbosityCommand);
+		IConsoleCommand* Command = Object ? Object->AsCommand() : nullptr;
+		if (Command == nullptr)
+		{
+			UE_LOG(LogProfilingAgent, Warning,
+				TEXT("The Net trace channel is enabled but NetTrace verbosity is 0 and '%s' is not available in this build. ")
+				TEXT("Networking Insights will be empty: relaunch with -NetTrace=1."), NetTraceVerbosityCommand);
+			return;
+		}
+
+		const TArray<FString> Args = { FString::FromInt(DefaultNetTraceVerbosity) };
+		Command->Execute(Args, nullptr, *GLog);
+		RuntimeNetTraceVerbosity = DefaultNetTraceVerbosity;
+		UE_LOG(LogProfilingAgent, Display,
+			TEXT("Set NetTrace verbosity to %d at runtime for the Net channel. Connections opened earlier may be missing; ")
+			TEXT("launch with -NetTrace=1 for complete Networking Insights data."), DefaultNetTraceVerbosity);
 	}
 }
 

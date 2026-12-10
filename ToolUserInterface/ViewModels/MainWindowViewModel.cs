@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Threading;
 using PerformanceProfilingTool.Agent;
+using PerformanceProfilingTool.Launch;
 using PerformanceProfilingTool.Models;
 
 namespace PerformanceProfilingTool.ViewModels;
@@ -18,7 +19,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 {
     private const int MaxConsecutivePollFailures = 3;
 
+    private const string NetChannelId = "Net";
+
     private static readonly TimeSpan StatusPollInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long to wait for a launched game's agent; packaged builds may compile shaders first.</summary>
+    private static readonly TimeSpan AgentStartupTimeout = TimeSpan.FromSeconds(120);
+
+    private static readonly TimeSpan TargetCloseGracePeriod = TimeSpan.FromSeconds(5);
 
     private readonly string catalogPath = Path.Combine(
         AppContext.BaseDirectory,
@@ -43,6 +51,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private AgentStatus? lastAgentStatus;
     private bool isPollingStatus;
     private int consecutivePollFailures;
+    private string netTraceWarning = string.Empty;
+
+    // Trace command box (editable; applied on Enter)
+    private List<ProfilingChannelPreset> presets = new();
+    private string traceCommandText = TraceCommandLine.TraceSwitch;
+    private string traceCommandMessage = "Type channel names and press Enter to apply, or Esc to undo your edits.";
+    private bool isTraceCommandEdited;
+    private bool isApplyingTraceCommand;
+
+    // Launching a packaged build
+    private readonly string launchSettingsPath = LaunchSettings.DefaultPath;
+    private string targetExecutablePath = string.Empty;
+    private string extraLaunchArguments = string.Empty;
+    private string launchStatusMessage =
+        "Launch the packaged build from here to use startup-only channels (Memory Insights, Networking Insights).";
+    private TargetProcess? targetProcess;
 
     // NamedEvents properties
     private string namedEventName = string.Empty;
@@ -87,6 +111,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             StopNetworkProfilerAsync,
             () => IsAgentConnected && IsNetworkProfilerTracing);
 
+        LaunchTargetCommand = new AsyncRelayCommand(
+            LaunchTargetAsync,
+            () => IsCatalogLoaded && !IsTargetProcessRunning && !IsAgentConnected);
+        CloseTargetCommand = new AsyncRelayCommand(
+            CloseTargetAsync,
+            () => IsTargetProcessRunning);
+
+        var launchSettings = LaunchSettings.Load(launchSettingsPath);
+        targetExecutablePath = launchSettings.ExecutablePath;
+        extraLaunchArguments = launchSettings.ExtraArguments;
+
         statusTimer = new DispatcherTimer { Interval = StatusPollInterval };
         statusTimer.Tick += OnStatusTimerTick;
 
@@ -114,6 +149,73 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public AsyncRelayCommand StartNetworkProfilerFileCommand { get; }
 
     public AsyncRelayCommand StopNetworkProfilerCommand { get; }
+
+    public AsyncRelayCommand LaunchTargetCommand { get; }
+
+    public AsyncRelayCommand CloseTargetCommand { get; }
+
+    /// <summary>Path of the packaged game's .exe (the bootstrap exe in the build root is fine).</summary>
+    public string TargetExecutablePath
+    {
+        get => targetExecutablePath;
+        set => SetProperty(ref targetExecutablePath, value);
+    }
+
+    /// <summary>Extra arguments for the launched game, e.g. "-windowed -ResX=1280 -ResY=720 -log".</summary>
+    public string ExtraLaunchArguments
+    {
+        get => extraLaunchArguments;
+        set => SetProperty(ref extraLaunchArguments, value);
+    }
+
+    public string LaunchStatusMessage
+    {
+        get => launchStatusMessage;
+        private set => SetProperty(ref launchStatusMessage, value);
+    }
+
+    /// <summary>True while a game process started by this tool is running.</summary>
+    public bool IsTargetProcessRunning => targetProcess is not null;
+
+    /// <summary>The TARGET HAS LAUNCHED checkbox is set automatically while connected or launched.</summary>
+    public bool CanEditTargetState => !IsAgentConnected && !IsTargetProcessRunning;
+
+    /// <summary>Shown when the target traces the Net channel without NetTrace verbosity.</summary>
+    public string NetTraceWarning
+    {
+        get => netTraceWarning;
+        private set
+        {
+            if (SetProperty(ref netTraceWarning, value))
+            {
+                OnPropertyChanged(nameof(HasNetTraceWarning));
+            }
+        }
+    }
+
+    public bool HasNetTraceWarning => NetTraceWarning.Length > 0;
+
+    /// <summary>
+    /// The trace command preview. Editable: typed changes are applied to the channel buttons
+    /// on Enter (see <see cref="ApplyTraceCommandText"/>).
+    /// </summary>
+    public string TraceCommandText
+    {
+        get => traceCommandText;
+        set
+        {
+            if (SetProperty(ref traceCommandText, value ?? string.Empty))
+            {
+                isTraceCommandEdited = true;
+            }
+        }
+    }
+
+    public string TraceCommandMessage
+    {
+        get => traceCommandMessage;
+        private set => SetProperty(ref traceCommandMessage, value);
+    }
 
     /// <summary>Host name or IP of the machine running the game with the ProfilingAgent plugin.</summary>
     public string AgentHost
@@ -147,6 +249,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             if (SetProperty(ref isAgentConnected, value))
             {
                 OnPropertyChanged(nameof(TargetStateMessage));
+                OnPropertyChanged(nameof(CanEditTargetState));
+                LaunchTargetCommand.NotifyCanExecuteChanged();
                 ConnectCommand.NotifyCanExecuteChanged();
                 DisconnectCommand.NotifyCanExecuteChanged();
                 StartProfilingCommand.NotifyCanExecuteChanged();
@@ -216,6 +320,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             if (SetProperty(ref isCatalogLoaded, value))
             {
                 StartProfilingCommand.NotifyCanExecuteChanged();
+                LaunchTargetCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -311,16 +416,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    public string TraceArgument
-    {
-        get
-        {
-            var selected = GetChannels()
-                .Where(channel => channel.IsSelected == true)
-                .Select(channel => channel.Id);
-            return $"-trace={string.Join(",", selected)}";
-        }
-    }
+    /// <summary>The command for the current selection, e.g. "-trace=Cpu,Net -NetTrace=1".</summary>
+    public string TraceArgument => TraceCommandLine.Build(GetSelectedDefinitions());
 
     public string TargetStateMessage =>
         IsAgentConnected
@@ -335,6 +432,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             var catalog = ProfilingChannelCatalogLoader.Load(catalogPath);
             Groups.Clear();
+            presets = catalog.Presets;
 
             foreach (var category in catalog.Categories)
             {
@@ -354,7 +452,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 $"Loaded {GetChannels().Count()} channels from Assets/insights-channels.json.";
             ApplyFilter();
             OnPropertyChanged(nameof(SelectedCountText));
-            OnPropertyChanged(nameof(TraceArgument));
+            RefreshTraceCommandText();
 
             if (lastAgentStatus is not null)
             {
@@ -368,10 +466,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 or InvalidDataException)
         {
             Groups.Clear();
+            presets = new();
             IsCatalogLoaded = false;
             CatalogStatusMessage = $"Could not load Assets/insights-channels.json: {exception.Message}";
             OnPropertyChanged(nameof(SelectedCountText));
-            OnPropertyChanged(nameof(TraceArgument));
+            RefreshTraceCommandText();
         }
     }
 
@@ -413,10 +512,21 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
 
         AgentStatusMessage = $"Connecting to {baseAddress}...";
+        await TryConnectAsync(baseAddress, reportErrors: true);
+    }
+
+    /// <summary>Connects to the agent at the address; returns false if it does not answer.</summary>
+    private async Task<bool> TryConnectAsync(Uri baseAddress, bool reportErrors)
+    {
         var client = new ProfilingAgentClient(baseAddress);
         try
         {
             var status = await client.GetStatusAsync();
+            if (IsAgentConnected)
+            {
+                client.Dispose(); // Connected some other way while this request was in flight.
+                return true;
+            }
 
             agentClient = client;
             consecutivePollFailures = 0;
@@ -431,11 +541,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             SessionStatusMessage = status.Trace.Active
                 ? $"Target is already tracing to {status.Trace.Destination}."
                 : "Connected. Select runtime channels and press START PROFILING.";
+            return true;
         }
         catch (ProfilingAgentException exception)
         {
             client.Dispose();
-            AgentStatusMessage = exception.Message;
+            if (reportErrors)
+            {
+                AgentStatusMessage = exception.Message;
+            }
+
+            return false;
         }
     }
 
@@ -455,7 +571,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         IsAgentConnected = false;
         IsProfiling = false;
         IsNetworkProfilerTracing = false;
-        IsTargetRunning = false;
+        IsTargetRunning = IsTargetProcessRunning;
+        NetTraceWarning = string.Empty;
         AgentStatusMessage = message;
     }
 
@@ -537,6 +654,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 channel.ApplyTargetState(null, readOnlyOnTarget: false);
             }
         }
+
+        var netEnabled = targetChannels.TryGetValue(NetChannelId, out var netState) && netState.Enabled;
+        NetTraceWarning = netEnabled && status.Trace.NetTraceVerbosity == 0
+            ? "The Net channel is on but NetTrace verbosity is 0, so Networking Insights will be empty. "
+                + "Launch the game from this tool with Networking selected (adds -NetTrace=1)."
+            : string.Empty;
     }
 
     private async Task StartProfilingAsync()
@@ -545,6 +668,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         if (client is null)
         {
             return;
+        }
+
+        if (isTraceCommandEdited)
+        {
+            ApplyTraceCommandText();
         }
 
         var host = TraceHost.Trim();
@@ -726,24 +854,235 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Trace channels are registered without the "Channel" suffix; accept both forms.</summary>
-    internal static string NormalizeChannelName(string name)
-    {
-        var trimmed = name.Trim();
-        return trimmed.Length > "Channel".Length
-            && trimmed.EndsWith("Channel", StringComparison.OrdinalIgnoreCase)
-                ? trimmed[..^"Channel".Length]
-                : trimmed;
-    }
+    internal static string NormalizeChannelName(string name) => TraceCommandLine.NormalizeChannelName(name);
 
     private IEnumerable<ProfilingChannelViewModel> GetChannels() =>
         Groups.SelectMany(group => group.Channels);
 
+    private IEnumerable<ProfilingChannelDefinition> GetSelectedDefinitions() =>
+        GetChannels().Where(channel => channel.IsSelected == true).Select(channel => channel.Definition);
+
+    /// <summary>Discards typed edits and shows the command for the current selection.</summary>
+    public void RevertTraceCommandText()
+    {
+        RefreshTraceCommandText();
+        TraceCommandMessage = "Edits discarded.";
+    }
+
+    private void RefreshTraceCommandText()
+    {
+        OnPropertyChanged(nameof(TraceArgument));
+        traceCommandText = TraceArgument;
+        isTraceCommandEdited = false;
+        OnPropertyChanged(nameof(TraceCommandText));
+    }
+
+    /// <summary>
+    /// Applies the typed command to the channel buttons, then rewrites the box from the result:
+    /// channels typed but not selected get selected; selected channels whose text was deleted
+    /// get deselected; unknown names and repeats are dropped. Locked channels keep their state.
+    /// </summary>
+    public void ApplyTraceCommandText()
+    {
+        if (!IsCatalogLoaded)
+        {
+            return;
+        }
+
+        var channels = GetChannels().ToList();
+        var result = TraceCommandLine.Parse(
+            TraceCommandText,
+            channels.Select(channel => channel.Definition).ToList(),
+            presets);
+
+        var selected = new List<string>();
+        var deselected = new List<string>();
+        var cannotSelect = new List<string>();
+        var cannotDeselect = new List<string>();
+
+        isApplyingTraceCommand = true;
+        try
+        {
+            foreach (var channel in channels)
+            {
+                var isSelected = channel.IsSelected == true;
+                var want = TraceCommandLine.ShouldBeSelected(
+                    result.GetMention(channel.Id),
+                    channel.HasLaunchArgs,
+                    isSelected);
+                if (want == isSelected)
+                {
+                    continue;
+                }
+
+                if (!channel.CanToggle)
+                {
+                    (want ? cannotSelect : cannotDeselect).Add($"{channel.Id} ({channel.LockReason})");
+                    continue;
+                }
+
+                channel.IsSelected = want;
+                (want ? selected : deselected).Add(channel.Id);
+            }
+        }
+        finally
+        {
+            isApplyingTraceCommand = false;
+        }
+
+        RefreshTraceCommandText();
+        OnPropertyChanged(nameof(SelectedCountText));
+        StartProfilingCommand.NotifyCanExecuteChanged();
+
+        var notes = new List<string>();
+        if (selected.Count > 0) notes.Add($"Selected {string.Join(", ", selected)}.");
+        if (deselected.Count > 0) notes.Add($"Deselected {string.Join(", ", deselected)}.");
+        if (result.UnknownTokens.Count > 0) notes.Add($"Removed unknown: {string.Join(", ", result.UnknownTokens)}.");
+        if (result.DuplicateTokens.Count > 0) notes.Add($"Removed duplicate: {string.Join(", ", result.DuplicateTokens)}.");
+        if (cannotSelect.Count > 0) notes.Add($"Cannot select {string.Join(", ", cannotSelect)}.");
+        if (cannotDeselect.Count > 0) notes.Add($"Cannot deselect {string.Join(", ", cannotDeselect)}.");
+        TraceCommandMessage = notes.Count > 0 ? string.Join(" ", notes) : "No changes.";
+    }
+
+    private async Task LaunchTargetAsync()
+    {
+        if (isTraceCommandEdited)
+        {
+            ApplyTraceCommandText();
+        }
+
+        if (!int.TryParse(AgentPortText.Trim(), out var port) || port is < 1 or > 65535)
+        {
+            LaunchStatusMessage = "Enter an agent port between 1 and 65535.";
+            return;
+        }
+
+        var selectedDefinitions = GetSelectedDefinitions().ToList();
+        var hasChannels = selectedDefinitions.Count > 0;
+        if (hasChannels && !TargetLaunchArguments.IsValidTraceHost(TraceHost))
+        {
+            LaunchStatusMessage = "Enter a valid trace server host (a host name or IP address, no spaces).";
+            return;
+        }
+
+        var arguments = TargetLaunchArguments.Build(
+            TraceCommandLine.Build(selectedDefinitions),
+            hasChannels,
+            TraceHost,
+            port,
+            ExtraLaunchArguments);
+
+        TargetProcess process;
+        try
+        {
+            process = TargetProcess.Start(TargetExecutablePath, arguments);
+        }
+        catch (TargetLaunchException exception)
+        {
+            LaunchStatusMessage = exception.Message;
+            return;
+        }
+
+        new LaunchSettings
+        {
+            ExecutablePath = TargetExecutablePath.Trim(),
+            ExtraArguments = ExtraLaunchArguments.Trim(),
+        }.TrySave(launchSettingsPath);
+
+        targetProcess = process;
+        process.Exited += OnTargetProcessExited;
+        OnTargetProcessStateChanged();
+        IsTargetRunning = true; // Startup-only channels are now fixed for this run.
+
+        LaunchStatusMessage = $"Launched PID {process.Id}: {arguments}";
+        SessionStatusMessage = hasChannels
+            ? $"Tracing from startup to {TraceHost.Trim()}. Unreal Insights (UnrealTraceServer) must be running there."
+            : "Launched without trace channels.";
+
+        // The game is local, so its agent is on this machine.
+        AgentHost = "127.0.0.1";
+        if (process.HasExited)
+        {
+            return;
+        }
+
+        var baseAddress = ProfilingAgentClient.CreateBaseAddress(AgentHost, port);
+        var started = DateTime.UtcNow;
+        while (ReferenceEquals(process, targetProcess) && !process.HasExited && !IsAgentConnected)
+        {
+            var elapsed = DateTime.UtcNow - started;
+            if (elapsed > AgentStartupTimeout)
+            {
+                AgentStatusMessage =
+                    $"The game is running, but no ProfilingAgent answered on port {port} within "
+                    + $"{AgentStartupTimeout.TotalSeconds:0} s. Check that the plugin is in this (non-Shipping) build, then press CONNECT.";
+                return;
+            }
+
+            AgentStatusMessage = $"Waiting for the ProfilingAgent on port {port} ({elapsed.TotalSeconds:0} s)...";
+            if (await TryConnectAsync(baseAddress, reportErrors: false))
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private async Task CloseTargetAsync()
+    {
+        var process = targetProcess;
+        if (process is null)
+        {
+            return;
+        }
+
+        LaunchStatusMessage = $"Closing PID {process.Id}...";
+        await process.CloseAsync(TargetCloseGracePeriod);
+    }
+
+    private void OnTargetProcessExited(object? sender, EventArgs eventArgs) =>
+        Dispatcher.UIThread.Post(() => HandleTargetProcessExited(sender as TargetProcess));
+
+    private void HandleTargetProcessExited(TargetProcess? process)
+    {
+        if (process is null || !ReferenceEquals(process, targetProcess))
+        {
+            return;
+        }
+
+        var exitCode = process.ExitCode;
+        process.Exited -= OnTargetProcessExited;
+        process.Dispose();
+        targetProcess = null;
+        OnTargetProcessStateChanged();
+
+        LaunchStatusMessage = $"The launched game exited (code {exitCode?.ToString() ?? "unknown"}).";
+        if (IsAgentConnected)
+        {
+            Disconnect("The launched game exited.");
+        }
+        else
+        {
+            IsTargetRunning = false;
+            AgentStatusMessage = "Not connected.";
+        }
+    }
+
+    private void OnTargetProcessStateChanged()
+    {
+        OnPropertyChanged(nameof(IsTargetProcessRunning));
+        OnPropertyChanged(nameof(CanEditTargetState));
+        LaunchTargetCommand.NotifyCanExecuteChanged();
+        CloseTargetCommand.NotifyCanExecuteChanged();
+    }
+
     private void OnChannelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
-        if (eventArgs.PropertyName == nameof(ProfilingChannelViewModel.IsSelected))
+        if (eventArgs.PropertyName == nameof(ProfilingChannelViewModel.IsSelected) && !isApplyingTraceCommand)
         {
             OnPropertyChanged(nameof(SelectedCountText));
-            OnPropertyChanged(nameof(TraceArgument));
+            RefreshTraceCommandText();
             StartProfilingCommand.NotifyCanExecuteChanged();
         }
     }
@@ -812,6 +1151,7 @@ public sealed class ProfilingChannelViewModel : INotifyPropertyChanged
         ProfilingChannelDefinition definition,
         bool targetIsRunning)
     {
+        Definition = definition;
         Id = definition.Id;
         Name = definition.Name;
         Description = definition.Description ?? string.Empty;
@@ -822,6 +1162,10 @@ public sealed class ProfilingChannelViewModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public ProfilingChannelDefinition Definition { get; }
+
+    public bool HasLaunchArgs => TraceCommandLine.SplitArguments(Definition.AdditionalLaunchArgs).Any();
 
     public string Id { get; }
 
@@ -890,6 +1234,14 @@ public sealed class ProfilingChannelViewModel : INotifyPropertyChanged
     public bool CanToggle =>
         enabledOnTarget != true
         && !(IsTargetRunning && (RequiresLaunch || readOnlyOnTarget));
+
+    /// <summary>Why <see cref="CanToggle"/> is false, for messages.</summary>
+    public string LockReason =>
+        enabledOnTarget == true
+            ? "already active on the target"
+            : RequiresLaunch
+                ? "startup-only, needs a relaunch"
+                : "read-only on the target, needs a relaunch";
 
     public string StatusLabel
     {

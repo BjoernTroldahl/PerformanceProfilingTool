@@ -1,5 +1,17 @@
 {
   "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "default",
+      "description": "Unreal's default channel set.",
+      "channels": [ "Cpu", "Gpu", "Frame", "Log", "Bookmark", "Screenshot", "Region" ]
+    },
+    {
+      "id": "memory",
+      "description": "Channels Memory Insights needs from startup.",
+      "channels": [ "MemAlloc", "MemTag", "Callstack", "Module" ]
+    }
+  ],
   "categories": [
     {
       "name": "Engine Core",
@@ -192,7 +204,9 @@
         {
           "id": "Net",
           "name": "Networking",
-          "description": "Networking trace events."
+          "description": "Networking trace events.",
+          "requiresLaunch": true,
+          "additionalLaunchArgs": "-NetTrace=1"
         },
         {
           "id": "Niagara",

@@ -268,6 +268,7 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleStatus(const FHttpS
 		ChannelValues.Add(MakeShared<FJsonValueObject>(ChannelObject));
 	}
 	Trace->SetArrayField(TEXT("channels"), ChannelValues);
+	Trace->SetNumberField(TEXT("netTraceVerbosity"), ProfilingAgent::Trace::GetNetTraceVerbosity());
 	Root->SetObjectField(TEXT("trace"), Trace);
 
 	return MakeOkResponse(Root);

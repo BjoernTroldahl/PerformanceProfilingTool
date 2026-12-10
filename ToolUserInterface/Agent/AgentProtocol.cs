@@ -57,6 +57,12 @@ public sealed class AgentTraceInfo
     public string Destination { get; set; } = string.Empty;
 
     public List<AgentChannelState> Channels { get; set; } = new();
+
+    /// <summary>
+    /// NetTrace verbosity in the target (-NetTrace= or set at runtime by the agent).
+    /// Null for agents that do not report it.
+    /// </summary>
+    public int? NetTraceVerbosity { get; set; }
 }
 
 public sealed class AgentChannelState

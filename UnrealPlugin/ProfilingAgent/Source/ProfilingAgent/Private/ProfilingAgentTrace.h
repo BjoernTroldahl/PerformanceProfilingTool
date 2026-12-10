@@ -41,4 +41,17 @@ namespace ProfilingAgent::Trace
 	bool SetChannels(const TArray<FString>& Enable, const TArray<FString>& Disable, FString& OutError);
 
 	void AddBookmark(const FString& Name);
+
+	/**
+	 * NetTrace verbosity: the level the agent set at runtime, else -NetTrace= from the command
+	 * line, else 0. At 0 the Net channel records no packet data and Networking Insights is empty.
+	 */
+	int32 GetNetTraceVerbosity();
+
+	/**
+	 * If the Net channel is enabled and NetTrace verbosity is 0, sets verbosity 1 through the
+	 * engine's NetTrace.SetTraceVerbosity console command. Connections opened before this call
+	 * may be missing from the trace, so launching with -NetTrace=1 remains the reliable path.
+	 */
+	void EnsureNetTraceVerbosityForNetChannel();
 }

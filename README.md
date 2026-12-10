@@ -41,6 +41,32 @@ Publish a self-contained Windows x64 executable with:
 dotnet publish PerformanceProfilingTool\PerformanceProfilingTool.csproj -c Release -p:PublishProfile=StandaloneWinX64
 ```
 
+### Trace command box
+
+The command under the channel list (e.g. `-trace=Cpu,Frame,Net -NetTrace=1`) can be edited. Press **Enter** to apply, **Esc** to undo:
+
+- A channel name (case-insensitive, `Channel` suffix optional), a preset from the catalog's `presets` (e.g. `default`, `memory`) or a channel's launch argument (e.g. `-NetTrace=1`) selects the matching buttons.
+- Deleting a selected channel's name, or its launch argument, deselects it.
+- Unknown names and repeats are removed. Channels that are locked (startup-only after launch, or already active on the target) keep their state, and the message under the box says why.
+
+A channel's `additionalLaunchArgs` in the catalog is added to the command when it is selected. `Net` uses `-NetTrace=1`: the Net channel alone records no packet data, so Networking Insights stays empty without it.
+
+### Launching a packaged build
+
+**LAUNCH GAME** starts the chosen executable with the selected channels traced from the first frame, which startup-only channels (Memory Insights, Networking Insights) need:
+
+```
+<Game.exe> -trace=<channels> <launch args> -tracehost=<trace host> -ProfilingAgentPort=<port> <extra arguments>
+```
+
+Start Unreal Insights (UnrealTraceServer) on the trace host first. The tool then connects to the game's agent on `127.0.0.1:<port>` automatically (up to 120 s). **CLOSE GAME** closes the window and ends the process tree after 5 s. The executable path and extra arguments are saved in `%LOCALAPPDATA%\PerformanceProfilingTool\launch-settings.json`.
+
+### Tests
+
+```powershell
+dotnet test Tests\PerformanceProfilingTool.Tests
+```
+
 The publish output contains `PerformanceProfilingTool.exe` and the editable JSON catalog alongside it; the .NET runtime does not need to be installed separately.
 
 
@@ -64,6 +90,8 @@ API (protocol version 1; every response has `"ok"`, failures also `"error"`):
 | `POST /api/v1/trace/stop` | `{}` |
 | `POST /api/v1/trace/channels` | `{"enable":["Counters"],"disable":["Stats"]}` |
 | `POST /api/v1/trace/bookmark` | `{"name":"MatchStart"}` |
+
+`/status` also reports `trace.netTraceVerbosity`. When the Net channel is enabled with verbosity 0, the agent sets verbosity 1 through `NetTrace.SetTraceVerbosity`; connections opened before that may be missing, so launch with `-NetTrace=1` for complete data.
 
 Quick check without the app:
 

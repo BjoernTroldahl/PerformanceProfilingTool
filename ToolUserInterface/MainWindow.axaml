@@ -194,7 +194,8 @@
 
         <Grid Grid.Row="1" ColumnDefinitions="250,*">
             <Border Grid.Column="0" Background="#292929" BorderBrush="#171717" BorderThickness="0,0,1,0">
-                <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="18,22">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto" Margin="18,22">
                     <StackPanel Spacing="7">
                         <TextBlock Text="SESSION" Classes="muted" FontSize="11" FontWeight="Bold" />
                         <TextBlock Text="TRACE CONFIGURATION" Classes="section-title" />
@@ -222,12 +223,12 @@
                         <Border Height="1" Background="#444444" Margin="0,8,0,4" />
                         <TextBlock Text="TARGET STATE" Classes="muted" FontSize="11" FontWeight="Bold" />
                         <CheckBox Content="TARGET HAS LAUNCHED" IsChecked="{Binding IsTargetRunning, Mode=TwoWay}"
-                                  IsEnabled="{Binding !IsAgentConnected}" />
-                        <TextBlock Text="Set automatically while connected. Startup-only channels become unavailable after launch."
+                                  IsEnabled="{Binding CanEditTargetState}" />
+                        <TextBlock Text="Set automatically while connected or launched. Startup-only channels become unavailable after launch."
                                    Classes="muted" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <StackPanel Grid.Row="3" Spacing="10">
+                    <StackPanel Grid.Row="3" Spacing="10" Margin="0,24,0,0">
                         <Border Height="1" Background="#444444" />
                         <TextBlock Text="CATALOG" Classes="muted" FontSize="11" FontWeight="Bold" />
                         <TextBlock Text="{Binding CatalogStatusMessage}" FontSize="11" TextWrapping="Wrap" />
@@ -236,12 +237,14 @@
                                    Classes="muted" FontSize="10" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
+            </ScrollViewer>
             </Border>
 
-            <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <Grid Grid.Column="1" RowDefinitions="*">
                 <TabControl Margin="24,20,24,0">
                     <TabItem Header="TRACE CHANNELS">
-                        <Grid RowDefinitions="Auto,*,Auto">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,14,0">
+                        <Grid RowDefinitions="Auto,Auto,Auto">
                             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
                                 <StackPanel Spacing="5">
                                     <TextBlock Text="TRACE CHANNELS" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
@@ -261,7 +264,7 @@
                                            Classes="muted" FontSize="11" />
                             </Grid>
 
-                            <ScrollViewer Grid.Row="1" Margin="0,15,0,15" VerticalScrollBarVisibility="Auto">
+                            <Border Grid.Row="1" Margin="0,15,0,15">
                                 <ItemsControl ItemsSource="{Binding Groups}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:ChannelGroupViewModel">
@@ -304,17 +307,24 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                            </ScrollViewer>
+                            </Border>
 
                             <Border Grid.Row="2" Background="#202020" BorderBrush="#171717"
                                     BorderThickness="0,1,0,0" Padding="0,14,0,18">
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="18" RowSpacing="14">
                                     <StackPanel Spacing="6">
-                                        <TextBlock Text="TRACE ARGUMENT PREVIEW" Classes="muted"
+                                        <TextBlock Text="TRACE COMMAND (EDITABLE: ENTER TO APPLY, ESC TO UNDO)" Classes="muted"
                                                    FontSize="10" FontWeight="Bold" />
-                                        <TextBox Text="{Binding TraceArgument}" IsReadOnly="True" />
+                                        <TextBox x:Name="TraceCommandBox"
+                                                 Text="{Binding TraceCommandText, Mode=TwoWay}"
+                                                 FontFamily="Consolas,Menlo,monospace"
+                                                 Watermark="-trace=Cpu,Frame,Net -NetTrace=1" />
+                                        <TextBlock Text="{Binding TraceCommandMessage}" Classes="muted"
+                                                   FontSize="11" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding SessionStatusMessage}" Classes="muted"
                                                    FontSize="11" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding NetTraceWarning}" IsVisible="{Binding HasNetTraceWarning}"
+                                                   Foreground="#E3B66F" FontSize="11" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                                                 VerticalAlignment="Center">
@@ -322,13 +332,38 @@
                                                 Command="{Binding StartProfilingCommand}" MinWidth="150" />
                                         <Button Content="STOP" Command="{Binding StopProfilingCommand}" MinWidth="75" />
                                     </StackPanel>
+
+                                    <StackPanel Grid.Row="1" Spacing="6">
+                                        <TextBlock Text="LAUNCH PACKAGED BUILD (TRACES FROM STARTUP)" Classes="muted"
+                                                   FontSize="10" FontWeight="Bold" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding TargetExecutablePath, Mode=TwoWay}"
+                                                     IsEnabled="{Binding !IsTargetProcessRunning}"
+                                                     Watermark="Path to the packaged game .exe (Development or Test build)" />
+                                            <Button Grid.Column="1" Content="BROWSE..." Click="BrowseExecutable_Click"
+                                                    IsEnabled="{Binding !IsTargetProcessRunning}" />
+                                        </Grid>
+                                        <TextBox Text="{Binding ExtraLaunchArguments, Mode=TwoWay}"
+                                                 IsEnabled="{Binding !IsTargetProcessRunning}"
+                                                 Watermark="Extra arguments, e.g. -windowed -ResX=1280 -ResY=720 -log" />
+                                        <TextBlock Text="{Binding LaunchStatusMessage}" Classes="muted"
+                                                   FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                VerticalAlignment="Center">
+                                        <Button Content="LAUNCH GAME" Classes="primary"
+                                                Command="{Binding LaunchTargetCommand}" MinWidth="150" />
+                                        <Button Content="CLOSE GAME" Command="{Binding CloseTargetCommand}" MinWidth="75" />
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                         </Grid>
+                        </ScrollViewer>
                     </TabItem>
 
                     <TabItem Header="NAMED EVENTS">
-                        <Grid RowDefinitions="Auto,*,Auto" Margin="0,20,0,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,14,0">
+                        <Grid RowDefinitions="Auto,Auto,Auto" Margin="0,20,0,0">
                             <StackPanel Spacing="5">
                                 <TextBlock Text="NAMED EVENTS" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
                                 <TextBlock Text="Add custom events to your trace for analysis and bookmarking."
@@ -360,10 +395,12 @@
                                            Classes="muted" FontSize="11" TextWrapping="Wrap" />
                             </Border>
                         </Grid>
+                        </ScrollViewer>
                     </TabItem>
 
                     <TabItem Header="NETWORK PROFILER">
-                        <Grid RowDefinitions="Auto,*,Auto" Margin="0,20,0,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,14,0">
+                        <Grid RowDefinitions="Auto,Auto,Auto" Margin="0,20,0,0">
                             <StackPanel Spacing="5">
                                 <TextBlock Text="NETWORK PROFILER" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
                                 <TextBlock Text="Capture network traffic and replication data."
@@ -411,6 +448,7 @@
                                            Classes="muted" FontSize="11" TextWrapping="Wrap" />
                             </Border>
                         </Grid>
+                        </ScrollViewer>
                     </TabItem>
                 </TabControl>
             </Grid>

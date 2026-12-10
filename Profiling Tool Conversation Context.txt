@@ -1,0 +1,300 @@
+PERFORMANCE PROFILING TOOL - CONVERSATION CONTEXT
+=================================================
+Context file for a GitHub Copilot agent. It records a design conversation between the
+developer (user) and Claude (assistant) on 2026-12-09 and 2026-12-10.
+User messages are quoted close to verbatim. Assistant replies are condensed to the
+decisions, reasoning and technical details that matter for further work.
+
+Repository: https://github.com/BjoernTroldahl/PerformanceProfilingTool
+Engine: Unreal Engine 5.6
+Game: PvP multiplayer game with dedicated server + client build targets, built in Jenkins.
+
+
+-------------------------------------------------------------------------------
+1. ORIGINAL GOALS
+-------------------------------------------------------------------------------
+USER:
+Building a tool to automate performance profiling at a game studio. It must:
+ 1) Have UI to toggle Unreal Insights profiling channels ON/OFF, with a complete visual
+    overview of all channels. Clicking a channel appends it to a string; START PROFILING
+    starts tracing with the selected channels; STOP stops it. Some channels must be enabled
+    before the packaged game launches, so the tool must support both runtime channels and
+    launch-time channels. Question: build it as an in-Unreal UI widget or a standalone tool
+    that hooks into the packaged game?
+ 2) Simulated headless-client multiplayer: launch up to 16 headless clients on one machine
+    to profile network traffic with Network Profiler / Networking Insights.
+ 3) Dedicated server profiling, tracing to the machine where the tool runs.
+ 4) Automated performance testing in the Jenkins build pipeline.
+
+ASSISTANT (decision): Standalone tool + a thin in-game plugin ("agent").
+Why not an in-game widget:
+ - Launch-time channels (e.g. -trace=memory,callstack,module; -NetTrace=<level> plus the net
+   channel; loadtime from boot) must be on the command line before the process starts.
+ - Dedicated servers and -nullrhi headless clients have no UI.
+ - Jenkins needs a CLI.
+ - A widget's own Slate/UMG cost pollutes the traces.
+Architecture:
+ - Core library (all logic: launch args, process start/stop, agent commands, trace collection).
+ - CLI on top of the core (for Jenkins).
+ - GUI on top of the core (channel overview + toggles).
+ - Game plugin (agent): compiled out of Shipping; receives commands and runs trace commands
+   (Trace.Send <host> <channels>, Trace.Enable/Disable, Trace.Stop, Trace.Bookmark,
+   csvprofile start/stop).
+ - Data-driven channel catalog (JSON) with name, category, description, overhead,
+   runtimeToggleable, required extra args. Presets (Default, Memory, Networking, Loading).
+   Channels differ by engine version.
+Other notes:
+ - 16 clients on one machine compete for CPU: client frame times are meaningless; good for
+   server replication cost and bandwidth. Use -PktLag / Net PktLoss for realistic conditions.
+ - The old Network Profiler (.nprof) is legacy in UE5; use Networking Insights.
+ - Dedicated server: run UnrealTraceServer on the tool machine, launch server with
+   -tracehost=<tool-ip>, open TCP 1981.
+ - Jenkins: look at Gauntlet (Epic's framework for server + N clients, logs, artifacts).
+   Use CSV profiler + PerfReportTool for pass/fail thresholds; keep .utrace as artifacts.
+   Fixed hardware + deterministic scenario.
+ - Profile Development or Test builds, not Shipping.
+Build order: core+CLI launching one game -> agent -> GUI -> dedicated server -> headless
+clients with bots -> Jenkins/Gauntlet with CSV thresholds.
+
+
+-------------------------------------------------------------------------------
+2. SCENARIO-DRIVEN HEADLESS CLIENTS; EXISTING SOLUTIONS?
+-------------------------------------------------------------------------------
+USER:
+Using UE 5.6. Headless clients must be commandable to run stress scenarios, e.g.:
+ - All clients buy an SMG and fire at the same time
+ - All clients walk forward and build bridges at the same time
+ - All clients place a miner, walk to the nearest enemy miner and destroy it
+ - All clients go to the nearest enemy and shoot until every enemy is dead
+Are there ready-made solutions on Fab etc., or build custom?
+
+ASSISTANT:
+No product does this, because the behaviours are game-specific. Recommendation: build the
+scenario system yourself on top of Epic's free Gauntlet framework.
+ - Gauntlet: launches multi-process configs (server + clients), parses logs/crashes, does not
+   require game-side code; optional Gauntlet plugin has a TestController class for
+   puppeteering a game instance.
+ - RealNetRobot (Fab): runs N robot clients inside one headless process, each with a real
+   connection to the dedicated server. Saves memory, not CPU (worlds tick serially). No
+   behaviour framework - you write the driver. New, small vendor: trial first.
+ - modl.ai / AltTester: functional QA, not synchronised load scenarios.
+ - Fab multiplayer test kits (UTK Multiplayer Harness, CoopKit NetTest, Tickrate Test Lab):
+   replication/packet-loss debugging, often PIE-based; not for packaged-build profiling.
+Scenario design:
+ 1. Bots act through the real input -> RPC -> server validation path (Enhanced Input
+    injection), not server-side shortcuts, so RPC/replication traffic is realistic.
+ 2. Scenarios are data (JSON or Data Asset): steps + sync barriers. Reusable actions:
+    BuyItem, Equip, MoveTo, MoveForward, Build(Bridge), PlaceMiner,
+    FindNearest(EnemyMiner|EnemyPlayer), AttackUntilDead. StateTree fits complex behaviour.
+ 3. Server-side ScenarioDirector replicates "step N starts at server time T"; each client's
+    bot component waits for T and runs the step (tight simultaneous start).
+ 4. Navmesh is usually server-only: enable client-side navigation or let the server send
+    waypoints.
+ 5. Director emits a trace bookmark + CSV event per step (e.g. Scenario:SMG_Mass_Fire:Step2)
+    so spikes line up with phases in Insights and Jenkins reports.
+Build vs buy: Gauntlet for orchestration; plain -nullrhi processes (RealNetRobot if memory
+becomes the limit); build scenario scripting + bot actions; build channel/trace control.
+
+
+-------------------------------------------------------------------------------
+3. STANDALONE APP + PLUGIN; MVP SCOPE
+-------------------------------------------------------------------------------
+USER: Build it all as one custom tool, standalone, that hooks into a packaged game?
+
+ASSISTANT:
+ - Don't hook from outside (injection/memory reading is fragile). Ship the agent plugin
+   inside every Development/Test build (client and server); the app talks to it over a socket.
+ - Custom UI, catalog, agent and scenario system; reuse Gauntlet (RunUAT RunUnreal) for
+   Jenkins orchestration instead of rewriting it.
+ - Grow in steps:
+   1. MVP: app with channel catalog; launch one packaged client with launch-time channels;
+      connect to agent to toggle runtime channels, start/stop trace, bookmarks.
+   2. Dedicated server + remote tracing.
+   3. N headless clients that connect and idle (baseline).
+   4. Scenario system (start with SMG mass fire).
+   5. CLI mode + Jenkins job with CSV thresholds.
+ - App language: C# (WPF or Avalonia). Core logic in a separate library from day one.
+
+
+-------------------------------------------------------------------------------
+4. LANGUAGES AND PROTOCOL
+-------------------------------------------------------------------------------
+USER: C# (WPF/Avalonia) for the app and C++ for the plugin?
+
+ASSISTANT:
+ - Plugin must be C++ (runtime module). App: C#; WPF if Windows-only, Avalonia if anyone needs
+   Mac/Linux.
+ - Protocol: plain HTTP via UE's built-in runtime HTTPServer module (used by Remote Control).
+   Testable with curl, callable from Jenkins, HttpClient on the C# side. Poll /status ~1 s.
+   Add WebSocket later only if push events are needed.
+ - Plugin: runtime plugin "ProfilingAgent", one module, deps HTTPServer + Json; wrapped in
+   #if !UE_BUILD_SHIPPING; lives in a UGameInstanceSubsystem; port from
+   -ProfilingAgentPort=; localhost by default, network optional for servers; no auth so dev
+   builds / internal network only.
+ - Start with trace console commands (Trace.Send, Trace.Stop, Trace.Enable...), later typed
+   API (FTraceAuxiliary).
+ - Solution layout: ProfilerTool.Core (.NET lib), ProfilerTool.App (GUI, MVVM),
+   ProfilerTool.Cli.
+
+
+-------------------------------------------------------------------------------
+5. HUMAN PLAYERS AS WELL AS BOTS
+-------------------------------------------------------------------------------
+USER: Must work with automated headless clients (quick profiling + Jenkins) and real human
+clients (real matches), and profile the dedicated server with either.
+
+ASSISTANT:
+ - Two ways a game gets connected: "launched by the tool" (bots, local server, Jenkins) and
+   "attached by the tool" (humans' PCs, a server someone else started). Mixed matches work
+   (e.g. 6 humans + 10 bots).
+ - Playtest launch profile: the tool outputs a command line / .bat with launch-time args,
+   e.g. -trace=default,net -NetTrace=1 -tracehost=<toolhost>.
+ - Session ID + server-triggered shared bookmarks to align traces across machines.
+ - Human matches: good for finding problems, not for pass/fail; Jenkins uses bots on fixed
+   hardware.
+ - MVP adjustments: support "attach to IP:port"; /status reports role, player, machine;
+   configurable bind address; -ProfilingSessionId= argument.
+
+USER: Only need to trace the server and one client, to compare where packet loss happened.
+
+ASSISTANT (simplified design):
+ - Trace exactly two processes: the server and one chosen client (usually the tool user's
+   own PC, launched by the tool so launch-time flags work). Other players join normally.
+ - Optional later: "trace this remote client" chosen from a server-provided player list,
+   with the server telling that client to Trace.Send to the tool machine.
+ - Enable net channel + -NetTrace on both; compare the two connections in Networking
+   Insights to find packets sent but never received. Shared session ID + server bookmarks
+   to line up the traces. Use -PktLoss= / -PktLag= / Net PktLoss to test known loss rates.
+ - UI: "Server: tracing / Client: tracing", one button starts/stops both.
+
+
+-------------------------------------------------------------------------------
+6. SHIPPING BUILDS
+-------------------------------------------------------------------------------
+USER: Can a Shipping build trace to Unreal Insights?
+
+ASSISTANT:
+ - Only limited/experimental. Trace is compiled out of Shipping by default (UE_TRACE_ENABLED);
+   UE 5.5+ has experimental minimal Shipping tracing, full tracing is rejected. Shipping also
+   strips console commands, and the agent is compiled out there.
+ - Use Test configuration for profiling (near-Shipping performance, keeps trace, console and
+   agent). Test client + Test server for the tool and Jenkins perf jobs. Development is fine
+   for day-to-day investigation but slower than Shipping, so not for absolute thresholds.
+
+
+-------------------------------------------------------------------------------
+7. PLUGIN TEMPLATE CHOICE
+-------------------------------------------------------------------------------
+USER: (Screenshot of UE 5.6 New Plugin dialog.) Must work in PIE and packaged builds, and in
+Blueprint-only and C++ projects. Which template?
+
+ASSISTANT:
+ - Choose "Blank" (one C++ module, no editor UI). Editor-* templates create Editor modules
+   that are not in packaged builds.
+ - .uplugin module: "Type": "Runtime", "LoadingPhase": "Default".
+ - Build.cs: Public Core, CoreUObject, Engine; Private HTTPServer, Json (+ TraceLog).
+ - PIE: several PIE instances each get a GameInstance -> port collisions; add PIE instance
+   index to the base port.
+ - Blueprint-only projects: commit the plugin's compiled Binaries/ so non-programmers don't
+   need Visual Studio; packaging a BP-only project with a code plugin needs the C++ toolchain.
+   Expose BlueprintCallable functions (e.g. AddBookmark). The game itself is a C++ project
+   (it builds server targets).
+ - First test: /status via curl in PIE, then in a packaged Development build.
+
+
+-------------------------------------------------------------------------------
+8. CODE DELIVERED (2026-12-10)
+-------------------------------------------------------------------------------
+USER: Build.cs and .uplugin configured. Provide the code so the existing front-end can send
+trace commands. (Front-end: Avalonia app in the repo, MVVM, channel catalog in
+Assets/insights-channels.json, MainWindowViewModel with RelayCommand, channel view models
+with RequiresLaunch / CanToggle / StatusLabel, "TARGET HAS LAUNCHED" checkbox.)
+
+ASSISTANT delivered (NOT yet compiled or run - written by reading only):
+
+Unreal plugin: UnrealPlugin/ProfilingAgent/
+  ProfilingAgent.uplugin                      Runtime module, LoadingPhase Default
+  Source/ProfilingAgent/ProfilingAgent.Build.cs
+      Public: Core, CoreUObject, Engine. Private: HTTPServer, Json, TraceLog.
+  Private/ProfilingAgentCommon.h
+      PROFILING_AGENT_ENABLED = (!UE_BUILD_SHIPPING && UE_TRACE_ENABLED);
+      LogProfilingAgent; ProtocolVersion = 1; AgentVersion "0.1.0"; DefaultPort = 9100.
+  Private/ProfilingAgentModule.cpp            IMPLEMENT_MODULE(FDefaultModuleImpl, ...)
+  Public/ProfilingAgentSubsystem.h / Private/ProfilingAgentSubsystem.cpp
+      UGameInstanceSubsystem. Not created in Shipping. Reads -ProfilingAgentPort= (base
+      port), -ProfilingSessionId=, -NoProfilingAgent. Port = base + PIE instance index.
+      BlueprintCallable static AddTraceBookmark(Name); IsAgentListening(); GetAgentPort().
+  Private/ProfilingAgentServer.h/.cpp
+      FProfilingAgentServer (TSharedFromThis). Calls FHttpServerModule::StartAllListeners()
+      then GetHttpRouter(Port, bFailOnBindFailure=true). Binds routes with
+      FHttpRequestHandler::CreateLambda; runs handlers on the game thread (AsyncTask fallback).
+      Unbinds routes on Stop; does not stop shared listeners. 16 KB body limit.
+  Private/ProfilingAgentTrace.h/.cpp
+      Wraps FTraceAuxiliary::Start(Network|File)/Stop/IsConnected/GetTraceDestinationString,
+      UE::Trace::EnumerateChannels (FChannelInfo: Name, bIsEnabled, bIsReadOnly),
+      UE::Trace::ToggleChannel, TRACE_BOOKMARK. Validates channel names ([A-Za-z0-9_]),
+      hosts, file names (file traces go to <Project>/Saved/Profiling/Traces/<name>.utrace).
+      SetChannels validates all names first (unknown or read-only -> nothing applied).
+
+HTTP API (protocol v1; every response {"ok":true|false, "error":"..." on failure}):
+  GET  /api/v1/status
+       {protocolVersion, agentVersion, sessionId,
+        process:{pid, machine, project, engineVersion, buildConfiguration, isEditor, port},
+        game:{role: server|listenServer|client|standalone|unknown, map, pieInstance},
+        trace:{active, destination, channels:[{name, enabled, readOnly}]}}
+  POST /api/v1/trace/start    {"destination":"host","host":"10.0.0.5","channels":"Cpu,Gpu"}
+                              {"destination":"file","fileName":"MyTrace","channels":"Cpu"}
+                              409 if a trace is already active.
+  POST /api/v1/trace/stop     {}
+  POST /api/v1/trace/channels {"enable":["Counters"],"disable":["Stats"]}
+  POST /api/v1/trace/bookmark {"name":"MatchStart"}
+
+Front-end changes (PerformanceProfilingTool/):
+  Agent/AgentProtocol.cs       DTOs (AgentStatus, AgentProcessInfo, AgentGameInfo,
+                               AgentTraceInfo, AgentChannelState, request types);
+                               camelCase via JsonSerializerDefaults.Web.
+  Agent/ProfilingAgentClient.cs HttpClient wrapper (SocketsHttpHandler, UseProxy=false,
+                               3 s timeout). GetStatusAsync (checks protocol version),
+                               StartTraceToHostAsync, StartTraceToFileAsync, StopTraceAsync,
+                               SetChannelsAsync, AddBookmarkAsync. All failures ->
+                               ProfilingAgentException (with optional HttpStatusCode).
+                               Constructor overload accepts an HttpMessageHandler for tests.
+  ViewModels/MainWindowViewModel.cs
+      New properties: AgentHost (127.0.0.1), AgentPortText (9100), TraceHost (127.0.0.1),
+      IsAgentConnected, AgentStatusMessage. Commands: ConnectCommand, DisconnectCommand,
+      Start/StopProfilingCommand now AsyncRelayCommand and call the agent.
+      DispatcherTimer polls /status every 1 s; 3 consecutive failures -> disconnect.
+      ApplyAgentStatus sets IsTargetRunning, IsProfiling, and per-channel target state
+      (names matched case-insensitively, "Channel" suffix stripped).
+      Channel VM: EnabledOnTarget, ApplyTargetState(enabled, readOnly), ClearTargetState().
+      CanToggle = not active on target AND not (target running AND (RequiresLaunch OR
+      read-only on target)). StatusLabel adds "ACTIVE ON TARGET".
+      New AsyncRelayCommand class (disables itself while running).
+  MainWindow.axaml             Left panel: "UNREAL AGENT" section with host/port/trace-host
+                               text boxes, CONNECT/DISCONNECT, status text. "TARGET HAS
+                               LAUNCHED" checkbox disabled while connected.
+  README.md                    Plugin section: args, API, curl examples, bind-address note.
+
+Known caveats / next steps:
+ 1. Compile the plugin in UE 5.6. Most likely to need adjustment for 5.6:
+    UE::Trace::EnumerateChannels / FChannelInfo, FTraceAuxiliary::GetTraceDestinationString,
+    FHttpRequestHandler::CreateLambda, FString::ConstructFromPtrSize.
+ 2. Test: PIE -> curl.exe http://127.0.0.1:9100/api/v1/status
+    Then open Unreal Insights, connect the app, press START: a live session should appear.
+    Repeat with a packaged Development build.
+ 3. All PIE instances share one trace (one trace per process). For separate server/client
+    traces use packaged builds or turn off "Run Under One Process".
+ 4. Listen address is engine config: [HTTPServer.Listeners] DefaultBindAddress (or a per-port
+    ListenerOverrides entry). Keep local by default; open to network only for dedicated
+    servers on the internal network (no authentication).
+ 5. No unit tests yet; ProfilingAgentClient accepts a fake HttpMessageHandler for testing.
+
+Remaining roadmap after the MVP:
+ - Dedicated server + remote tracing to the tool machine (trace host = tool PC's LAN IP).
+ - Server + one chosen client tracing with shared session ID and server bookmarks.
+ - Launch-time channel support in the app (build -trace=, -NetTrace=, -tracehost=,
+   -ProfilingAgentPort=, -ProfilingSessionId= and launch processes); playtest launch profile.
+ - Headless bot clients (-nullrhi -nosound -unattended) + scenario system (ScenarioDirector,
+   bot component, data-driven steps, trace bookmarks per step).
+ - CLI mode, Gauntlet integration, Jenkins jobs with CSV profiler + PerfReportTool thresholds
+   on Test builds and fixed hardware.
