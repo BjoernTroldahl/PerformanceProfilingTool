@@ -186,7 +186,7 @@
                 </StackPanel>
                 <Border Grid.Column="2" Background="#343434" BorderBrush="#555555" BorderThickness="1"
                         CornerRadius="2" Padding="9,4" VerticalAlignment="Center">
-                    <TextBlock Text="FRONT-END PREVIEW" FontSize="10" FontWeight="Bold"
+                    <TextBlock Text="PROTOTYPE" FontSize="10" FontWeight="Bold"
                                Foreground="#D99A4E" />
                 </Border>
             </Grid>
@@ -202,10 +202,28 @@
                                    Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <StackPanel Grid.Row="1" Margin="0,28,0,0" Spacing="9">
+                    <StackPanel Grid.Row="1" Margin="0,28,0,0" Spacing="7">
+                        <TextBlock Text="UNREAL AGENT" Classes="muted" FontSize="11" FontWeight="Bold" />
+                        <TextBlock Text="Agent host" Classes="muted" FontSize="10" />
+                        <TextBox Text="{Binding AgentHost, Mode=TwoWay}"
+                                 IsEnabled="{Binding !IsAgentConnected}" />
+                        <TextBlock Text="Agent port (PIE instance N = port + N)" Classes="muted" FontSize="10" />
+                        <TextBox Text="{Binding AgentPortText, Mode=TwoWay}"
+                                 IsEnabled="{Binding !IsAgentConnected}" />
+                        <TextBlock Text="Trace server host (this PC, as seen by the game)"
+                                   Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding TraceHost, Mode=TwoWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                            <Button Content="CONNECT" Command="{Binding ConnectCommand}" />
+                            <Button Content="DISCONNECT" Command="{Binding DisconnectCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding AgentStatusMessage}" FontSize="11" TextWrapping="Wrap" />
+
+                        <Border Height="1" Background="#444444" Margin="0,8,0,4" />
                         <TextBlock Text="TARGET STATE" Classes="muted" FontSize="11" FontWeight="Bold" />
-                        <CheckBox Content="TARGET HAS LAUNCHED" IsChecked="{Binding IsTargetRunning, Mode=TwoWay}" />
-                        <TextBlock Text="Startup-only channels become unavailable after launch."
+                        <CheckBox Content="TARGET HAS LAUNCHED" IsChecked="{Binding IsTargetRunning, Mode=TwoWay}"
+                                  IsEnabled="{Binding !IsAgentConnected}" />
+                        <TextBlock Text="Set automatically while connected. Startup-only channels become unavailable after launch."
                                    Classes="muted" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
 
@@ -235,7 +253,7 @@
 
                     <TextBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,10"
                              Text="{Binding SearchText, Mode=TwoWay}"
-                             PlaceholderText="Filter channels by name or description..." />
+                             Watermark="Filter channels by name or description..." />
                     <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding TargetStateMessage}"
                                Classes="muted" FontSize="11" />
                 </Grid>

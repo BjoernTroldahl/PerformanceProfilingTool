@@ -1,9 +1,8 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="PerformanceProfilingTool.App"
-             RequestedThemeVariant="Dark">
-
+             xmlns:themes="using:Avalonia.Themes.Fluent"
+             x:Class="PerformanceProfilingTool.App">
     <Application.Styles>
-        <Fluent2Theme />
+        <themes:FluentTheme />
     </Application.Styles>
 </Application>

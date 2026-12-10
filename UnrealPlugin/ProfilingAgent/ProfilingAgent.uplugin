@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "Profiling Agent",
+	"Description": "Local HTTP agent that lets the Performance Profiling Tool control Unreal Insights tracing in PIE and in packaged Development/Test builds (clients and dedicated servers). Compiled out of Shipping.",
+	"Category": "Performance",
+	"CreatedBy": "",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "ProfilingAgent",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

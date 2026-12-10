@@ -44,3 +44,33 @@ dotnet publish PerformanceProfilingTool\PerformanceProfilingTool.csproj -c Relea
 The publish output contains `PerformanceProfilingTool.exe` and the editable JSON catalog alongside it; the .NET runtime does not need to be installed separately.
 
 
+
+## Unreal ProfilingAgent Plugin
+
+`UnrealPlugin/ProfilingAgent` is the back-end the app talks to. Copy the folder into your project's `Plugins/` directory and enable it. It is a runtime module (C++), starts a small HTTP API for every game instance (PIE, packaged clients and dedicated servers), and is compiled out of Shipping builds.
+
+| Command-line argument | Purpose |
+|---|---|
+| `-ProfilingAgentPort=<port>` | Base port, default `9100`. PIE instance N listens on port + N. |
+| `-ProfilingSessionId=<id>` | ID reported by the agent, used to group server and client traces. |
+| `-NoProfilingAgent` | Do not start the agent. |
+
+API (protocol version 1; every response has `"ok"`, failures also `"error"`):
+
+| Endpoint | Body |
+|---|---|
+| `GET /api/v1/status` | Process, role (server/client/...), map and every trace channel with `enabled`/`readOnly`. |
+| `POST /api/v1/trace/start` | `{"destination":"host","host":"10.0.0.5","channels":"Cpu,Gpu"}` or `{"destination":"file","fileName":"MyTrace","channels":"Cpu"}` |
+| `POST /api/v1/trace/stop` | `{}` |
+| `POST /api/v1/trace/channels` | `{"enable":["Counters"],"disable":["Stats"]}` |
+| `POST /api/v1/trace/bookmark` | `{"name":"MatchStart"}` |
+
+Quick check without the app:
+
+```powershell
+curl.exe http://127.0.0.1:9100/api/v1/status
+curl.exe -X POST http://127.0.0.1:9100/api/v1/trace/start -H "Content-Type: application/json" -d "{\"host\":\"127.0.0.1\",\"channels\":\"Cpu,Frame,Bookmark\"}"
+curl.exe -X POST http://127.0.0.1:9100/api/v1/trace/stop
+```
+
+The listen address comes from the engine's `[HTTPServer.Listeners]` config section (`DefaultBindAddress`, or a per-port `ListenerOverrides` entry). Keep it on `127.0.0.1` for local work and open it to the network only for dedicated servers on the internal network: the API has no authentication.

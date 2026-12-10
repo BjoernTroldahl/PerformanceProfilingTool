@@ -1,8 +1,6 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.VisualTree;
 using PerformanceProfilingTool.ViewModels;
 
 namespace PerformanceProfilingTool;
@@ -17,40 +15,30 @@ public partial class MainWindow : Window
         DataContext = new MainWindowViewModel();
     }
 
-    private void ChannelCard_PointerEntered(object? sender, PointerEventArgs eventArgs)
-    {
-        if (sender is ToggleButton card)
-        {
-            SetHoveredChannelCard(card);
-        }
-    }
-
     private void Window_PointerMoved(object? sender, PointerEventArgs eventArgs)
     {
-        var source = eventArgs.Source as Visual;
-        while (source is not null && source is not ToggleButton)
+        if (hoveredChannelCard is not null && !hoveredChannelCard.IsPointerOver)
         {
-            source = source.GetVisualParent();
+            hoveredChannelCard.Classes.Remove("hovered");
+            hoveredChannelCard = null;
         }
-
-        SetHoveredChannelCard(
-            source is ToggleButton card && card.Classes.Contains("channel-card")
-                ? card
-                : null);
     }
 
-    private void Window_PointerExited(object? sender, PointerEventArgs eventArgs) =>
-        SetHoveredChannelCard(null);
-
-    private void SetHoveredChannelCard(ToggleButton? card)
+    private void Window_PointerExited(object? sender, PointerEventArgs eventArgs)
     {
-        if (ReferenceEquals(hoveredChannelCard, card))
+        hoveredChannelCard?.Classes.Remove("hovered");
+        hoveredChannelCard = null;
+    }
+
+    private void ChannelCard_PointerEntered(object? sender, PointerEventArgs eventArgs)
+    {
+        if (sender is not ToggleButton card)
         {
             return;
         }
 
         hoveredChannelCard?.Classes.Remove("hovered");
+        card.Classes.Add("hovered");
         hoveredChannelCard = card;
-        hoveredChannelCard?.Classes.Add("hovered");
     }
 }
