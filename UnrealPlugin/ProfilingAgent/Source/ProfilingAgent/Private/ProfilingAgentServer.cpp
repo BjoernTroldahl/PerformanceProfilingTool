@@ -36,13 +36,13 @@ namespace
 		return Response;
 	}
 
-	TUniquePtr<FHttpServerResponse> MakeOk(const TSharedRef<FJsonObject>& Object = MakeShared<FJsonObject>())
+	TUniquePtr<FHttpServerResponse> MakeOkResponse(const TSharedRef<FJsonObject>& Object = MakeShared<FJsonObject>())
 	{
 		Object->SetBoolField(TEXT("ok"), true);
 		return MakeJsonResponse(Object, EHttpServerResponseCodes::Ok);
 	}
 
-	TUniquePtr<FHttpServerResponse> MakeError(EHttpServerResponseCodes Code, const FString& Message)
+	TUniquePtr<FHttpServerResponse> MakeErrorResponse(EHttpServerResponseCodes Code, const FString& Message)
 	{
 		const TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
 		Object->SetBoolField(TEXT("ok"), false);
@@ -150,9 +150,9 @@ bool FProfilingAgentServer::Start(const uint32 InPort)
 	}
 
 	Port = InPort;
-	BindRoute(TEXT("/api/v1/status"),         EHttpServerRequestVerbs::VERB_GET,  &FProfilingAgentServer::HandleStatus);
-	BindRoute(TEXT("/api/v1/trace/start"),    EHttpServerRequestVerbs::VERB_POST, &FProfilingAgentServer::HandleTraceStart);
-	BindRoute(TEXT("/api/v1/trace/stop"),     EHttpServerRequestVerbs::VERB_POST, &FProfilingAgentServer::HandleTraceStop);
+	BindRoute(TEXT("/api/v1/status"), EHttpServerRequestVerbs::VERB_GET, &FProfilingAgentServer::HandleStatus);
+	BindRoute(TEXT("/api/v1/trace/start"), EHttpServerRequestVerbs::VERB_POST, &FProfilingAgentServer::HandleTraceStart);
+	BindRoute(TEXT("/api/v1/trace/stop"), EHttpServerRequestVerbs::VERB_POST, &FProfilingAgentServer::HandleTraceStop);
 	BindRoute(TEXT("/api/v1/trace/channels"), EHttpServerRequestVerbs::VERB_POST, &FProfilingAgentServer::HandleTraceChannels);
 	BindRoute(TEXT("/api/v1/trace/bookmark"), EHttpServerRequestVerbs::VERB_POST, &FProfilingAgentServer::HandleTraceBookmark);
 
@@ -180,23 +180,23 @@ void FProfilingAgentServer::Stop()
 
 void FProfilingAgentServer::BindRoute(const TCHAR* Path, const EHttpServerRequestVerbs Verb, const FHandlerMethod Method)
 {
-	const TWeakPtr<FProfilingAgentServer> WeakThis = AsShared();
+	const TWeakPtr<FProfilingAgentServer> ServerWeakPtr = AsShared();
 
 	const FHttpRouteHandle Handle = Router->BindRoute(FHttpPath(Path), Verb,
 		FHttpRequestHandler::CreateLambda(
-			[WeakThis, Method](const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
+			[ServerWeakPtr, Method](const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
 			{
 				if (IsInGameThread())
 				{
-					OnComplete(Dispatch(WeakThis, Method, Request));
+					OnComplete(Dispatch(ServerWeakPtr, Method, Request));
 				}
 				else
 				{
 					// HTTPServer ticks on the game thread, but never touch engine state off it.
-					AsyncTask(ENamedThreads::GameThread, [WeakThis, Method, Request, OnComplete]()
-					{
-						OnComplete(Dispatch(WeakThis, Method, Request));
-					});
+					AsyncTask(ENamedThreads::GameThread, [ServerWeakPtr, Method, Request, OnComplete]()
+						{
+							OnComplete(Dispatch(ServerWeakPtr, Method, Request));
+						});
 				}
 				return true;
 			}));
@@ -219,7 +219,7 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::Dispatch(
 	const TSharedPtr<FProfilingAgentServer> Server = WeakServer.Pin();
 	if (!Server.IsValid())
 	{
-		return MakeError(EHttpServerResponseCodes::ServiceUnavail, TEXT("The profiling agent is shutting down."));
+		return MakeErrorResponse(EHttpServerResponseCodes::ServiceUnavail, TEXT("The profiling agent is shutting down."));
 	}
 	return (Server.Get()->*Method)(Request);
 }
@@ -270,7 +270,7 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleStatus(const FHttpS
 	Trace->SetArrayField(TEXT("channels"), ChannelValues);
 	Root->SetObjectField(TEXT("trace"), Trace);
 
-	return MakeOk(Root);
+	return MakeOkResponse(Root);
 }
 
 TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceStart(const FHttpServerRequest& Request)
@@ -279,7 +279,7 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceStart(const FH
 	FString Error;
 	if (!TryParseBody(Request, Body, Error))
 	{
-		return MakeError(EHttpServerResponseCodes::BadRequest, Error);
+		return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, Error);
 	}
 
 	FString Destination = TEXT("host");
@@ -291,7 +291,7 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceStart(const FH
 
 	if (ProfilingAgent::Trace::IsTracing())
 	{
-		return MakeError(EHttpServerResponseCodes::Conflict,
+		return MakeErrorResponse(EHttpServerResponseCodes::Conflict,
 			FString::Printf(TEXT("A trace is already active (destination: %s)."), *ProfilingAgent::Trace::GetDestination()));
 	}
 
@@ -302,11 +302,11 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceStart(const FH
 		FString Host;
 		if (!Body->TryGetStringField(TEXT("host"), Host) || Host.IsEmpty())
 		{
-			return MakeError(EHttpServerResponseCodes::BadRequest, TEXT("'host' is required when destination is 'host'."));
+			return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, TEXT("'host' is required when destination is 'host'."));
 		}
 		if (!ProfilingAgent::Trace::StartToHost(Host.TrimStartAndEnd(), Channels, Error))
 		{
-			return MakeError(EHttpServerResponseCodes::BadRequest, Error);
+			return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, Error);
 		}
 	}
 	else if (Destination.Equals(TEXT("file"), ESearchCase::IgnoreCase))
@@ -317,17 +317,17 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceStart(const FH
 		FString FilePath;
 		if (!ProfilingAgent::Trace::StartToFile(FileName, Channels, FilePath, Error))
 		{
-			return MakeError(EHttpServerResponseCodes::BadRequest, Error);
+			return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, Error);
 		}
 		Result->SetStringField(TEXT("filePath"), FilePath);
 	}
 	else
 	{
-		return MakeError(EHttpServerResponseCodes::BadRequest, TEXT("'destination' must be 'host' or 'file'."));
+		return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, TEXT("'destination' must be 'host' or 'file'."));
 	}
 
 	Result->SetStringField(TEXT("destination"), ProfilingAgent::Trace::GetDestination());
-	return MakeOk(Result);
+	return MakeOkResponse(Result);
 }
 
 TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceStop(const FHttpServerRequest& Request)
@@ -335,9 +335,9 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceStop(const FHt
 	FString Error;
 	if (!ProfilingAgent::Trace::Stop(Error))
 	{
-		return MakeError(EHttpServerResponseCodes::Conflict, Error);
+		return MakeErrorResponse(EHttpServerResponseCodes::Conflict, Error);
 	}
-	return MakeOk();
+	return MakeOkResponse();
 }
 
 TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceChannels(const FHttpServerRequest& Request)
@@ -346,21 +346,21 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceChannels(const
 	FString Error;
 	if (!TryParseBody(Request, Body, Error))
 	{
-		return MakeError(EHttpServerResponseCodes::BadRequest, Error);
+		return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, Error);
 	}
 
 	TArray<FString> Enable;
 	TArray<FString> Disable;
 	if (!TryGetStringArray(Body, TEXT("enable"), Enable, Error) || !TryGetStringArray(Body, TEXT("disable"), Disable, Error))
 	{
-		return MakeError(EHttpServerResponseCodes::BadRequest, Error);
+		return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, Error);
 	}
 
 	if (!ProfilingAgent::Trace::SetChannels(Enable, Disable, Error))
 	{
-		return MakeError(EHttpServerResponseCodes::BadRequest, Error);
+		return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, Error);
 	}
-	return MakeOk();
+	return MakeOkResponse();
 }
 
 TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceBookmark(const FHttpServerRequest& Request)
@@ -369,17 +369,17 @@ TUniquePtr<FHttpServerResponse> FProfilingAgentServer::HandleTraceBookmark(const
 	FString Error;
 	if (!TryParseBody(Request, Body, Error))
 	{
-		return MakeError(EHttpServerResponseCodes::BadRequest, Error);
+		return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, Error);
 	}
 
 	FString Name;
 	if (!Body->TryGetStringField(TEXT("name"), Name) || Name.TrimStartAndEnd().IsEmpty())
 	{
-		return MakeError(EHttpServerResponseCodes::BadRequest, TEXT("'name' is required."));
+		return MakeErrorResponse(EHttpServerResponseCodes::BadRequest, TEXT("'name' is required."));
 	}
 
 	ProfilingAgent::Trace::AddBookmark(Name);
-	return MakeOk();
+	return MakeOkResponse();
 }
 
 #endif // PROFILING_AGENT_ENABLED
