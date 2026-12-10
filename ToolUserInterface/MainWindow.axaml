@@ -9,13 +9,13 @@
         mc:Ignorable="d"
         PointerMoved="Window_PointerMoved"
         PointerExited="Window_PointerExited"
-        d:DesignWidth="1360"
-        d:DesignHeight="860"
+        d:DesignWidth="1600"
+        d:DesignHeight="900"
         Title="Performance Profiling Tool"
-        Width="1360"
-        Height="860"
-        MinWidth="1040"
-        MinHeight="700"
+        Width="1600"
+        Height="900"
+        MinWidth="1200"
+        MinHeight="800"
         Background="#232323">
     <Window.Styles>
         <Style Selector="TextBlock">
@@ -238,89 +238,181 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="24,20,24,0">
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-                    <StackPanel Spacing="5">
-                        <TextBlock Text="TRACE CHANNELS" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
-                        <TextBlock Text="Select the Unreal Insights data to include in a trace."
-                                   Classes="muted" />
-                    </StackPanel>
-                    <Border Grid.Column="1" Background="#343434" BorderBrush="#505050" BorderThickness="1"
-                            CornerRadius="2" Padding="10,6" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SelectedCountText}" FontSize="11" FontWeight="Bold"
-                                   Foreground="#D99A4E" />
-                    </Border>
-
-                    <TextBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,10"
-                             Text="{Binding SearchText, Mode=TwoWay}"
-                             Watermark="Filter channels by name or description..." />
-                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding TargetStateMessage}"
-                               Classes="muted" FontSize="11" />
-                </Grid>
-
-                <ScrollViewer Grid.Row="1" Margin="0,15,0,15" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Groups}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ChannelGroupViewModel">
-                                <StackPanel IsVisible="{Binding IsVisible}" Margin="0,0,0,20" Spacing="9">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="{Binding Name}" Classes="section-title" />
-                                        <TextBlock Grid.Column="1" Text="{Binding ChannelCountText}"
-                                                   Classes="muted" FontSize="10" VerticalAlignment="Center" />
-                                    </Grid>
-                                    <Border Height="1" Background="#414141" />
-                                    <ItemsControl ItemsSource="{Binding Channels}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel Orientation="Horizontal" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:ProfilingChannelViewModel">
-                                                <ToggleButton Classes="channel-card"
-                                                              IsVisible="{Binding IsVisible}"
-                                                              IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                              IsEnabled="{Binding CanToggle}"
-                                                              PointerEntered="ChannelCard_PointerEntered">
-                                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
-                                                          Width="224">
-                                                        <TextBlock Text="{Binding Name}" Classes="channel-title"
-                                                                   VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding StatusLabel}"
-                                                                   Classes="channel-status" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
-                                                                   Text="{Binding Description}" Classes="muted"
-                                                                   FontSize="11" TextWrapping="Wrap"
-                                                                   Margin="0,5,0,0" />
-                                                    </Grid>
-                                                </ToggleButton>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+            <Grid Grid.Column="1" RowDefinitions="Auto,*">
+                <TabControl Margin="24,20,24,0">
+                    <TabItem Header="TRACE CHANNELS">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="TRACE CHANNELS" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
+                                    <TextBlock Text="Select the Unreal Insights data to include in a trace."
+                                               Classes="muted" />
                                 </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                                <Border Grid.Column="1" Background="#343434" BorderBrush="#505050" BorderThickness="1"
+                                        CornerRadius="2" Padding="10,6" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SelectedCountText}" FontSize="11" FontWeight="Bold"
+                                               Foreground="#D99A4E" />
+                                </Border>
 
-                <Border Grid.Row="2" Background="#202020" BorderBrush="#171717"
-                        BorderThickness="0,1,0,0" Padding="0,14,0,18">
-                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18">
-                        <StackPanel Spacing="6">
-                            <TextBlock Text="TRACE ARGUMENT PREVIEW" Classes="muted"
-                                       FontSize="10" FontWeight="Bold" />
-                            <TextBox Text="{Binding TraceArgument}" IsReadOnly="True" />
-                            <TextBlock Text="{Binding SessionStatusMessage}" Classes="muted"
-                                       FontSize="11" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                                    VerticalAlignment="Center">
-                            <Button Content="START PROFILING" Classes="primary"
-                                    Command="{Binding StartProfilingCommand}" MinWidth="150" />
-                            <Button Content="STOP" Command="{Binding StopProfilingCommand}" MinWidth="75" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                                <TextBox Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,10"
+                                         Text="{Binding SearchText, Mode=TwoWay}"
+                                         Watermark="Filter channels by name or description..." />
+                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding TargetStateMessage}"
+                                           Classes="muted" FontSize="11" />
+                            </Grid>
+
+                            <ScrollViewer Grid.Row="1" Margin="0,15,0,15" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Groups}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ChannelGroupViewModel">
+                                            <StackPanel IsVisible="{Binding IsVisible}" Margin="0,0,0,20" Spacing="9">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding Name}" Classes="section-title" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ChannelCountText}"
+                                                               Classes="muted" FontSize="10" VerticalAlignment="Center" />
+                                                </Grid>
+                                                <Border Height="1" Background="#414141" />
+                                                <ItemsControl ItemsSource="{Binding Channels}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:ProfilingChannelViewModel">
+                                                            <ToggleButton Classes="channel-card"
+                                                                          IsVisible="{Binding IsVisible}"
+                                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                          IsEnabled="{Binding CanToggle}"
+                                                                          PointerEntered="ChannelCard_PointerEntered">
+                                                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                                                                      Width="224">
+                                                                    <TextBlock Text="{Binding Name}" Classes="channel-title"
+                                                                               VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding StatusLabel}"
+                                                                               Classes="channel-status" VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
+                                                                               Text="{Binding Description}" Classes="muted"
+                                                                               FontSize="11" TextWrapping="Wrap"
+                                                                               Margin="0,5,0,0" />
+                                                                </Grid>
+                                                            </ToggleButton>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <Border Grid.Row="2" Background="#202020" BorderBrush="#171717"
+                                    BorderThickness="0,1,0,0" Padding="0,14,0,18">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="TRACE ARGUMENT PREVIEW" Classes="muted"
+                                                   FontSize="10" FontWeight="Bold" />
+                                        <TextBox Text="{Binding TraceArgument}" IsReadOnly="True" />
+                                        <TextBlock Text="{Binding SessionStatusMessage}" Classes="muted"
+                                                   FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                VerticalAlignment="Center">
+                                        <Button Content="START PROFILING" Classes="primary"
+                                                Command="{Binding StartProfilingCommand}" MinWidth="150" />
+                                        <Button Content="STOP" Command="{Binding StopProfilingCommand}" MinWidth="75" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+
+                    <TabItem Header="NAMED EVENTS">
+                        <Grid RowDefinitions="Auto,*,Auto" Margin="0,20,0,0">
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="NAMED EVENTS" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
+                                <TextBlock Text="Add custom events to your trace for analysis and bookmarking."
+                                           Classes="muted" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Spacing="12" Margin="0,15,0,15" VerticalAlignment="Top">
+                                <Border Height="1" Background="#414141" />
+                                <TextBlock Text="Add a Named Event" Classes="section-title" />
+                                <TextBlock Text="Event Name" Classes="muted" FontSize="10" />
+                                <TextBox Text="{Binding NamedEventName, Mode=TwoWay}"
+                                         Watermark="e.g., 'GameStart', 'PlayerDied', 'LevelLoaded'" />
+                                <TextBlock Text="Event Details (optional)" Classes="muted" FontSize="10" />
+                                <TextBox Text="{Binding NamedEventDetails, Mode=TwoWay}" Height="60"
+                                         TextWrapping="Wrap" AcceptsReturn="True"
+                                         Watermark="e.g., 'Player: PlayerName, Score: 1000'" />
+                                <Button Content="ADD NAMED EVENT" Classes="primary" MinWidth="150"
+                                        Command="{Binding AddNamedEventCommand}" />
+                                <TextBlock Text="{Binding SessionStatusMessage}" Classes="muted"
+                                           FontSize="11" TextWrapping="Wrap" />
+                                <Border Height="1" Background="#414141" Margin="0,8,0,0" />
+                                <TextBlock Text="Status: " Classes="muted" FontSize="10" />
+                                <TextBlock Text="{Binding IsProfiling, StringFormat='Profiling: {0}'}" FontSize="11" />
+                            </StackPanel>
+
+                            <Border Grid.Row="2" Background="#202020" BorderBrush="#171717"
+                                    BorderThickness="0,1,0,0" Padding="0,14,0,18">
+                                <TextBlock Text="Named events are useful for marking significant moments in a trace that you want to analyze later in Unreal Insights."
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                            </Border>
+                        </Grid>
+                    </TabItem>
+
+                    <TabItem Header="NETWORK PROFILER">
+                        <Grid RowDefinitions="Auto,*,Auto" Margin="0,20,0,0">
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="NETWORK PROFILER" FontSize="22" FontWeight="Bold" Foreground="#F4F4F4" />
+                                <TextBlock Text="Capture network traffic and replication data."
+                                           Classes="muted" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Spacing="12" Margin="0,15,0,15" VerticalAlignment="Top">
+                                <Border Height="1" Background="#414141" />
+                                <TextBlock Text="Profiling Categories" Classes="section-title" />
+                                <CheckBox Content="REPLICATION - Game object state synchronization"
+                                          IsChecked="{Binding NetworkProfilerReplication, Mode=TwoWay}" />
+                                <CheckBox Content="NETWORKING - Network layer traffic"
+                                          IsChecked="{Binding NetworkProfilerNetworking, Mode=TwoWay}" />
+                                <CheckBox Content="PACKET - Low-level packet analysis"
+                                          IsChecked="{Binding NetworkProfilerPacket, Mode=TwoWay}" />
+
+                                <Border Height="1" Background="#414141" Margin="0,10,0,10" />
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Trace to Host" Classes="section-title" Margin="0,8,0,0" />
+                                    <TextBlock Text="Host address" Classes="muted" FontSize="10" />
+                                    <TextBox Text="{Binding NetworkProfilerHost, Mode=TwoWay}" />
+                                    <Button Content="START NETWORK PROFILER (HOST)" Classes="primary" MinWidth="200"
+                                            Command="{Binding StartNetworkProfilerHostCommand}" />
+                                </StackPanel>
+
+                                <Border Height="1" Background="#414141" Margin="0,10,0,10" />
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Trace to File" Classes="section-title" Margin="0,8,0,0" />
+                                    <TextBlock Text="File name" Classes="muted" FontSize="10" />
+                                    <TextBox Text="{Binding NetworkProfilerFileName, Mode=TwoWay}" />
+                                    <Button Content="START NETWORK PROFILER (FILE)" Classes="primary" MinWidth="200"
+                                            Command="{Binding StartNetworkProfilerFileCommand}" />
+                                </StackPanel>
+
+                                <Border Height="1" Background="#414141" Margin="0,10,0,10" />
+                                <Button Content="STOP NETWORK PROFILER" MinWidth="150"
+                                        Command="{Binding StopNetworkProfilerCommand}" />
+                                <TextBlock Text="{Binding NetworkProfilerStatusMessage}" Classes="muted"
+                                           FontSize="11" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Border Grid.Row="2" Background="#202020" BorderBrush="#171717"
+                                    BorderThickness="0,1,0,0" Padding="0,14,0,18">
+                                <TextBlock Text="NetworkProfiler captures network traffic, replication data, and packet-level information for in-depth network analysis."
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                            </Border>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
             </Grid>
         </Grid>
     </Grid>

@@ -126,10 +126,66 @@ public sealed class ProfilingAgentClient : IDisposable
             new BookmarkRequest { Name = name },
             cancellationToken);
 
+    /// <summary>
+    /// Adds a named event to the active trace with optional details.
+    /// Named events are recorded in the trace and can be used as markers for analysis.
+    /// </summary>
+    public Task AddNamedEventAsync(string name, string? details = null, CancellationToken cancellationToken = default) =>
+        SendAsync<AgentResponse>(
+            HttpMethod.Post,
+            "api/v1/trace/event",
+            new NamedEventRequest { Name = name, Details = details },
+            cancellationToken);
+
+    /// <summary>
+    /// Starts a NetworkProfiler trace to a remote host.
+    /// NetworkProfiler captures network traffic and replication data.
+    /// </summary>
+    public Task<AgentStartTraceResult> StartNetworkProfilerToHostAsync(
+        string traceHost,
+        IEnumerable<string> categories,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new NetworkProfilerTraceRequest
+        {
+            Destination = "host",
+            Host = traceHost,
+            Categories = JoinCategories(categories)
+        };
+        return SendAsync<AgentStartTraceResult>(HttpMethod.Post, "api/v1/networkprofiler/start", request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Starts a NetworkProfiler trace to a file on the target machine.
+    /// NetworkProfiler captures network traffic and replication data.
+    /// </summary>
+    public Task<AgentStartTraceResult> StartNetworkProfilerToFileAsync(
+        string fileName,
+        IEnumerable<string> categories,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new NetworkProfilerTraceRequest
+        {
+            Destination = "file",
+            FileName = fileName,
+            Categories = JoinCategories(categories)
+        };
+        return SendAsync<AgentStartTraceResult>(HttpMethod.Post, "api/v1/networkprofiler/start", request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Stops the active NetworkProfiler trace.
+    /// </summary>
+    public Task StopNetworkProfilerAsync(CancellationToken cancellationToken = default) =>
+        SendAsync<AgentResponse>(HttpMethod.Post, "api/v1/networkprofiler/stop", new { }, cancellationToken);
+
     public void Dispose() => http.Dispose();
 
     private static string JoinChannels(IEnumerable<string> channels) =>
         string.Join(",", channels.Where(channel => !string.IsNullOrWhiteSpace(channel)).Select(channel => channel.Trim()));
+
+    private static string JoinCategories(IEnumerable<string> categories) =>
+        string.Join(",", categories.Where(category => !string.IsNullOrWhiteSpace(category)).Select(category => category.Trim()));
 
     private static HttpMessageHandler CreateDefaultHandler() =>
         new SocketsHttpHandler

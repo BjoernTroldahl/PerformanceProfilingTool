@@ -108,3 +108,22 @@ internal sealed class BookmarkRequest
 {
     public string Name { get; set; } = string.Empty;
 }
+
+internal sealed class NamedEventRequest
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string? Details { get; set; }
+}
+
+internal sealed class NetworkProfilerTraceRequest
+{
+    public string Destination { get; set; } = "host";
+
+    public string? Host { get; set; }
+
+    public string? FileName { get; set; }
+
+    /// <summary>Comma-separated list of network profiling categories (e.g. "Replication,Networking,Packet").</summary>
+    public string Categories { get; set; } = string.Empty;
+}

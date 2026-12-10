@@ -44,6 +44,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private bool isPollingStatus;
     private int consecutivePollFailures;
 
+    // NamedEvents properties
+    private string namedEventName = string.Empty;
+    private string namedEventDetails = string.Empty;
+
+    // NetworkProfiler properties
+    private string networkProfilerHost = "127.0.0.1";
+    private string networkProfilerFileName = "NetworkTrace";
+    private bool isNetworkProfilerTracing;
+    private bool networkProfilerReplication = true;
+    private bool networkProfilerNetworking = true;
+    private bool networkProfilerPacket;
+    private string networkProfilerStatusMessage = "Not tracing.";
+
     public MainWindowViewModel()
     {
         ReloadCatalogCommand = new RelayCommand(LoadCatalog);
@@ -57,6 +70,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         StopProfilingCommand = new AsyncRelayCommand(
             StopProfilingAsync,
             () => IsAgentConnected && IsProfiling);
+
+        // NamedEvents commands
+        AddNamedEventCommand = new AsyncRelayCommand(
+            AddNamedEventAsync,
+            () => IsAgentConnected && IsProfiling && !string.IsNullOrWhiteSpace(NamedEventName));
+
+        // NetworkProfiler commands
+        StartNetworkProfilerHostCommand = new AsyncRelayCommand(
+            StartNetworkProfilerHostAsync,
+            () => IsAgentConnected && !IsNetworkProfilerTracing);
+        StartNetworkProfilerFileCommand = new AsyncRelayCommand(
+            StartNetworkProfilerFileAsync,
+            () => IsAgentConnected && !IsNetworkProfilerTracing);
+        StopNetworkProfilerCommand = new AsyncRelayCommand(
+            StopNetworkProfilerAsync,
+            () => IsAgentConnected && IsNetworkProfilerTracing);
 
         statusTimer = new DispatcherTimer { Interval = StatusPollInterval };
         statusTimer.Tick += OnStatusTimerTick;
@@ -77,6 +106,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public AsyncRelayCommand StartProfilingCommand { get; }
 
     public AsyncRelayCommand StopProfilingCommand { get; }
+
+    public AsyncRelayCommand AddNamedEventCommand { get; }
+
+    public AsyncRelayCommand StartNetworkProfilerHostCommand { get; }
+
+    public AsyncRelayCommand StartNetworkProfilerFileCommand { get; }
+
+    public AsyncRelayCommand StopNetworkProfilerCommand { get; }
 
     /// <summary>Host name or IP of the machine running the game with the ProfilingAgent plugin.</summary>
     public string AgentHost
@@ -114,6 +151,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 DisconnectCommand.NotifyCanExecuteChanged();
                 StartProfilingCommand.NotifyCanExecuteChanged();
                 StopProfilingCommand.NotifyCanExecuteChanged();
+                AddNamedEventCommand.NotifyCanExecuteChanged();
+                StartNetworkProfilerHostCommand.NotifyCanExecuteChanged();
+                StartNetworkProfilerFileCommand.NotifyCanExecuteChanged();
+                StopNetworkProfilerCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -162,6 +203,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             {
                 StartProfilingCommand.NotifyCanExecuteChanged();
                 StopProfilingCommand.NotifyCanExecuteChanged();
+                AddNamedEventCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -188,6 +230,76 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     {
         get => sessionStatusMessage;
         private set => SetProperty(ref sessionStatusMessage, value);
+    }
+
+    // NamedEvents properties
+    public string NamedEventName
+    {
+        get => namedEventName;
+        set
+        {
+            if (SetProperty(ref namedEventName, value))
+            {
+                AddNamedEventCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string NamedEventDetails
+    {
+        get => namedEventDetails;
+        set => SetProperty(ref namedEventDetails, value);
+    }
+
+    // NetworkProfiler properties
+    public string NetworkProfilerHost
+    {
+        get => networkProfilerHost;
+        set => SetProperty(ref networkProfilerHost, value);
+    }
+
+    public string NetworkProfilerFileName
+    {
+        get => networkProfilerFileName;
+        set => SetProperty(ref networkProfilerFileName, value);
+    }
+
+    public bool IsNetworkProfilerTracing
+    {
+        get => isNetworkProfilerTracing;
+        private set
+        {
+            if (SetProperty(ref isNetworkProfilerTracing, value))
+            {
+                StartNetworkProfilerHostCommand.NotifyCanExecuteChanged();
+                StartNetworkProfilerFileCommand.NotifyCanExecuteChanged();
+                StopNetworkProfilerCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool NetworkProfilerReplication
+    {
+        get => networkProfilerReplication;
+        set => SetProperty(ref networkProfilerReplication, value);
+    }
+
+    public bool NetworkProfilerNetworking
+    {
+        get => networkProfilerNetworking;
+        set => SetProperty(ref networkProfilerNetworking, value);
+    }
+
+    public bool NetworkProfilerPacket
+    {
+        get => networkProfilerPacket;
+        set => SetProperty(ref networkProfilerPacket, value);
+    }
+
+    public string NetworkProfilerStatusMessage
+    {
+        get => networkProfilerStatusMessage;
+        private set => SetProperty(ref networkProfilerStatusMessage, value);
     }
 
     public string SelectedCountText
@@ -342,6 +454,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
         IsAgentConnected = false;
         IsProfiling = false;
+        IsNetworkProfilerTracing = false;
         IsTargetRunning = false;
         AgentStatusMessage = message;
     }
@@ -490,6 +603,126 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
 
         await RefreshStatusAsync();
+    }
+
+    private async Task AddNamedEventAsync()
+    {
+        var client = agentClient;
+        if (client is null || string.IsNullOrWhiteSpace(NamedEventName))
+        {
+            return;
+        }
+
+        try
+        {
+            await client.AddNamedEventAsync(NamedEventName.Trim(), NamedEventDetails.Trim());
+            SessionStatusMessage = $"Added named event: {NamedEventName}";
+            NamedEventName = string.Empty;
+            NamedEventDetails = string.Empty;
+        }
+        catch (ProfilingAgentException exception)
+        {
+            SessionStatusMessage = $"Could not add named event: {exception.Message}";
+        }
+    }
+
+    private async Task StartNetworkProfilerHostAsync()
+    {
+        var client = agentClient;
+        if (client is null)
+        {
+            return;
+        }
+
+        var host = NetworkProfilerHost.Trim();
+        if (host.Length == 0)
+        {
+            NetworkProfilerStatusMessage = "Enter the trace server host.";
+            return;
+        }
+
+        var categories = new List<string>();
+        if (NetworkProfilerReplication) categories.Add("Replication");
+        if (NetworkProfilerNetworking) categories.Add("Networking");
+        if (NetworkProfilerPacket) categories.Add("Packet");
+
+        if (categories.Count == 0)
+        {
+            NetworkProfilerStatusMessage = "Select at least one category to trace.";
+            return;
+        }
+
+        NetworkProfilerStatusMessage = $"Starting NetworkProfiler to {host}...";
+        try
+        {
+            await client.StartNetworkProfilerToHostAsync(host, categories);
+            IsNetworkProfilerTracing = true;
+            NetworkProfilerStatusMessage = $"NetworkProfiler tracing to {host}: {string.Join(", ", categories)}";
+        }
+        catch (ProfilingAgentException exception)
+        {
+            NetworkProfilerStatusMessage = $"Could not start NetworkProfiler: {exception.Message}";
+        }
+    }
+
+    private async Task StartNetworkProfilerFileAsync()
+    {
+        var client = agentClient;
+        if (client is null)
+        {
+            return;
+        }
+
+        var fileName = NetworkProfilerFileName.Trim();
+        if (fileName.Length == 0)
+        {
+            NetworkProfilerStatusMessage = "Enter a file name for the trace.";
+            return;
+        }
+
+        var categories = new List<string>();
+        if (NetworkProfilerReplication) categories.Add("Replication");
+        if (NetworkProfilerNetworking) categories.Add("Networking");
+        if (NetworkProfilerPacket) categories.Add("Packet");
+
+        if (categories.Count == 0)
+        {
+            NetworkProfilerStatusMessage = "Select at least one category to trace.";
+            return;
+        }
+
+        NetworkProfilerStatusMessage = $"Starting NetworkProfiler to file: {fileName}...";
+        try
+        {
+            await client.StartNetworkProfilerToFileAsync(fileName, categories);
+            IsNetworkProfilerTracing = true;
+            NetworkProfilerStatusMessage = $"NetworkProfiler writing to {fileName}: {string.Join(", ", categories)}";
+        }
+        catch (ProfilingAgentException exception)
+        {
+            NetworkProfilerStatusMessage = $"Could not start NetworkProfiler: {exception.Message}";
+        }
+    }
+
+    private async Task StopNetworkProfilerAsync()
+    {
+        var client = agentClient;
+        if (client is null)
+        {
+            return;
+        }
+
+        NetworkProfilerStatusMessage = "Stopping NetworkProfiler...";
+        try
+        {
+            await client.StopNetworkProfilerAsync();
+            IsNetworkProfilerTracing = false;
+            NetworkProfilerStatusMessage = "NetworkProfiler stopped.";
+        }
+        catch (ProfilingAgentException exception)
+        {
+            NetworkProfilerStatusMessage = $"Could not stop NetworkProfiler: {exception.Message}";
+        }
     }
 
     /// <summary>Trace channels are registered without the "Channel" suffix; accept both forms.</summary>
